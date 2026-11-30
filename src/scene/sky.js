@@ -1,6 +1,6 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-11';
-import { atmosphereSource } from './atmosphere.js?v=reverie-11';
-import { daylightSource } from './daylight.js?v=reverie-1';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-15';
+import { atmosphereSource } from './atmosphere.js?v=reverie-15';
+import { daylightSource } from './daylight.js?v=reverie-15';
 import { wonderSource } from './wonders.js?v=reverie-1';
 
 export const fragmentSource = `
@@ -12,6 +12,7 @@ uniform vec3 uRipple, uSun;
 uniform vec4 uMoon, uWorld, uWeather, uWaves, uCosmos, uPhenomena, uSkyFlow, uCloudForm;
 uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
+uniform float uMoonlight;
 
 float hash(vec2 p) {
   vec2 cell = mod(p, 256.0);
@@ -132,6 +133,8 @@ vec3 sky(vec2 p, float aspect) {
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
   vec3 tint = sunlight();
   vec3 nightSky = mix(vec3(0.014, 0.032, 0.050), vec3(0.004, 0.010, 0.024), pow(h, 0.6));
+  // Scattered moonlight raises the whole sky's floor and hides diffuse stars.
+  nightSky += vec3(0.026, 0.041, 0.054) * uMoonlight * (0.55 + h * 0.45);
   vec3 daySky = mix(vec3(0.66, 0.79, 0.84), vec3(0.075, 0.32, 0.59), pow(h, 0.48));
   vec3 color = mix(nightSky, daySky, day);
   float sunset = dusk * exp(-h * 3.1);
@@ -140,7 +143,7 @@ vec3 sky(vec2 p, float aspect) {
   color += vec3(0.78, 0.30, 0.12) * sunset * (0.25 + towardSun * 0.75);
 
   // Extended stellar structures share the stars' cloud and fog extinction.
-  float stellarVisibility = night * (1.0 - smoothstep(0.65, 0.90, uWeather.x)) * (1.0 - smoothstep(0.42, 0.68, uWeather.y));
+  float stellarVisibility = night * (1.0 - smoothstep(0.65, 0.90, uWeather.x)) * (1.0 - smoothstep(0.42, 0.68, uWeather.y)) * (1.0 - uMoonlight * 0.82);
   if (stellarVisibility > 0.001) {
     color *= 1.0 - wonderOccultation(p, aspect) * stellarVisibility;
     color += deepSkyWonder(p, aspect) * stellarVisibility;
@@ -201,6 +204,7 @@ vec3 sky(vec2 p, float aspect) {
     cloudDay += tint * rim * exp(-sunDistance * 4.0) * (1.0 - uWeather.x * 0.55) * 0.31;
   }
   vec3 cloudNight = mix(vec3(0.045, 0.065, 0.087), vec3(0.016, 0.030, 0.045), shade);
+  cloudNight += vec3(0.024, 0.034, 0.042) * uMoonlight * (1.0 - shade * 0.6);
   cloudNight *= 0.88 + uCloudForm.w * 0.20 + max(0.0, sin(uMoon.w)) * (0.5 - 0.5 * cos(uMoon.z)) * 0.28;
   vec3 cloudColor = mix(cloudNight, cloudDay, day);
   cloudColor += tint * dusk * towardSun * (1.0 - shade) * 0.58;
@@ -214,6 +218,7 @@ vec3 sky(vec2 p, float aspect) {
   // own colour instead of mixing the background sun through its surface.
   float land = headlandMask(p);
   vec3 mountain = mix(vec3(0.012, 0.027, 0.039), vec3(0.30, 0.45, 0.47), day);
+  mountain += vec3(0.012, 0.019, 0.024) * uMoonlight;
   vec3 aerial = mix(vec3(0.028, 0.049, 0.066), vec3(0.47, 0.60, 0.63), day);
   aerial += tint * sunset * towardSun * 0.13;
   mountain = mix(mountain, aerial, 0.22 + uWeather.y * 0.30);
@@ -241,6 +246,7 @@ void main() {
     float fineAngle = water.y * 5.3 + small * 5.0;
     float fine = pow(max(sin(fineAngle) * uWaves.w - cos(fineAngle) * uWaves.z, 0.0), 22.0);
     color = mix(vec3(0.008, 0.021, 0.033), vec3(0.085, 0.28, 0.32), uWorld.x);
+    color += vec3(0.009, 0.018, 0.026) * uMoonlight;
     color += mix(vec3(0.05, 0.11, 0.15), vec3(0.12, 0.27, 0.30), uWorld.x) * (crest * 0.45 + fine * 0.18) * (0.65 + uWeather.z * 0.55) * (0.3 + uMotion * 0.7);
     float sunX = (uSun.x - 0.5) * aspect + (swell - 0.5) * depth * 0.7;
     float reflection = exp(-square((p.x - sunX) / (0.018 + depth * 0.88)));

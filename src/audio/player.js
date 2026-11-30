@@ -1,10 +1,12 @@
 import { requestedTracks } from './requested.js?v=reverie-9';
 import { createMusicNote } from '../ui/music-note.js?v=reverie-2';
+import { createAmbience } from './ambience.js?v=reverie-1';
 
 const LISTENING_VOLUME = .42;
 const playableTracks = requestedTracks.filter(track => track.src);
 
 export function createSoundtrack(audio, button) {
+  createAmbience(document.querySelector('#nature-toggle'));
   const root = document.documentElement;
   const clickWave = button.querySelector('.music-click-wave');
   const updateNote = createMusicNote(document.querySelector('#music-credit'));

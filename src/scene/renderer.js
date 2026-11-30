@@ -1,9 +1,9 @@
-import { drawCamp } from './camp.js?v=reverie-8';
-import { drawBirds } from './fauna.js?v=reverie-11';
-import { drawRain } from './atmosphere.js?v=reverie-11';
-import { fragmentSource } from './sky.js?v=reverie-11';
+import { drawCamp } from './camp.js?v=reverie-15';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-15';
+import { drawRain } from './atmosphere.js?v=reverie-15';
+import { fragmentSource } from './sky.js?v=reverie-15';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-11';
+import { sampleWorld, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-15';
 
 
 const vertexSource = `
@@ -57,7 +57,7 @@ function makeRenderer(canvas) {
   const position = gl.getAttribLocation(program, 'aPosition');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose'].map((key) => [key, gl.getUniformLocation(program, key)]));
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
@@ -97,6 +97,7 @@ function makeRenderer(canvas) {
       gl.uniform3f(uniforms.uRipple, ripple.x, ripple.y, ripple.time);
       gl.uniform3f(uniforms.uSun, ...world.sun);
       gl.uniform4f(uniforms.uMoon, ...world.moon);
+      gl.uniform1f(uniforms.uMoonlight, world.moonlight);
       gl.uniform4f(uniforms.uWorld, world.daylight, world.night, world.twilight, world.fire);
       gl.uniform4f(uniforms.uWeather, world.coverage, world.fog, world.wind, world.humidity);
       gl.uniform2f(uniforms.uCloudOffset, ...world.cloudOffset);
@@ -280,7 +281,8 @@ export function createUniverse(surface, starCanvas) {
       const proximity = seeking ? Math.max(0, 1 - distance / 115) : 0;
       const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
-      const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35) * edgeFade * starVisibility * (1 - cloud) ** 2 * (1 - world.fog * .5) * lensedStar[2];
+      const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
+      const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35) * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5) * lensedStar[2];
       if (proximity > 0 && star.alpha > .36 && alpha > .05) near.push({ x, y, distance });
       const color = star.color;
       context.fillStyle = `rgba(${color}, ${alpha})`;
@@ -352,6 +354,7 @@ export function createUniverse(surface, starCanvas) {
     drawSkyMeteors(context, width, height, world, motionAmount, cloudAt);
     drawBirds(context, width, height, world, motionAmount);
     drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount), world });
+    drawLife(context, width, height, world, motionAmount);
     drawRain(context, width, height, world, motionAmount);
   }
 

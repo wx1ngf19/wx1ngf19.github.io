@@ -54,6 +54,17 @@ canvas { display: block; }
 .music-note-track a:hover { color: #ece1bf; text-decoration: underline; text-underline-offset: 4px; }
 .music-note-track a:focus-visible { outline: 1px solid #cabb9a; outline-offset: 4px; border-radius: 2px; }
 .music-note-album { margin: 0; color: #819b96; font-size: 10px; line-height: 1.6; }
+.nature-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 36px; margin: 13px 0 -5px; padding: 11px 0 2px; border: 0; border-top: 1px solid #a9beb318; color: #aabcb0; background: transparent; font: inherit; cursor: pointer; touch-action: manipulation; }
+.nature-name, .nature-control { display: inline-flex; align-items: center; gap: 8px; }
+.nature-name svg { color: #91aaa0; }
+.nature-state { color: #7e9690; font-size: 9px; }
+.nature-switch { position: relative; width: 23px; height: 12px; border: 1px solid #acb7a944; border-radius: 12px; background: #9cb5ab08; transition: background .4s, border-color .4s; }
+.nature-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 4px; height: 4px; border-radius: 50%; background: #8ea39a; transition: transform .4s, background .4s, box-shadow .4s; }
+.nature-toggle[aria-pressed="true"] .nature-switch { border-color: #c6c59a66; background: #bcc99b16; }
+.nature-toggle[aria-pressed="true"] .nature-switch::after { transform: translateX(11px); background: #d4d4a6; box-shadow: 0 0 6px #c5d5a545; }
+.nature-toggle[aria-pressed="true"] .nature-state { color: #c0c9aa; }
+.nature-toggle:hover .nature-name { color: #e1ddc4; }
+.nature-toggle:focus-visible { outline: 1px solid #cabb9a; outline-offset: 4px; border-radius: 2px; }
 @keyframes music-note-in { from { opacity: 0; transform: translateX(4px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes music-note-orbit { to { transform: rotate(360deg); } }
 .atlas-entry { position: absolute; z-index: 4; top: max(15px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right)); width: 72px; height: 72px; display: grid; place-items: center; border-radius: 50%; color: #d0ddd0; background: transparent; text-decoration: none; opacity: .88; transition: opacity .4s, transform .6s; }

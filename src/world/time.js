@@ -37,6 +37,19 @@ function weatherAt(seconds) {
   return { character, coverage, humidity, rain };
 }
 
+// Rain leaves a slowly fading memory. Sampling the same preceding interval
+// makes a wet shore survive refreshes, without saving a visitor's local state.
+function groundWetness(seconds) {
+  let moisture = 0, weight = 0;
+  for (let index = 0; index <= 18; index += 1) {
+    const age = index * 40;
+    const influence = Math.exp(-age / 220) * (index === 0 || index === 18 ? .5 : 1);
+    moisture += weatherAt(seconds - age).rain * influence;
+    weight += influence;
+  }
+  return clamp(moisture / weight * 2.8);
+}
+
 export function sampleWorld(now = Date.now()) {
   const seconds = (now - WORLD_EPOCH) / 1000;
   const days = seconds / DAY_SECONDS;
@@ -55,6 +68,15 @@ export function sampleWorld(now = Date.now()) {
   const lunarAngle = mod(days / 12, 1) * TAU;
   const moonHour = hourAngle - lunarAngle;
   const moonAltitude = Math.asin(Math.sin(latitude) * Math.sin(-declination) + Math.cos(latitude) * Math.cos(declination) * Math.cos(moonHour));
+  const moonPhase = .5 - .5 * Math.cos(lunarAngle);
+  const moonlight = night * moonPhase ** 1.7 * smooth(-.015, .48, moonAltitude)
+    * (1 - coverage * .66) * (1 - fog * .55);
+  // Lunar and solar constituents drift in and out of phase. This is a small
+  // fictional coast's response, not a tide prediction for a real location.
+  const tide = clamp(.5 + .32 * Math.cos((days * TAU - lunarAngle) * 2 - .8)
+    + .14 * Math.cos(days * TAU * 2 - .3) + .025 * Math.sin(days * TAU + .4));
+  const wetness = groundWetness(seconds);
+  const season = mod(days / 27, 1);
   const east = -Math.cos(declination) * Math.sin(hourAngle);
   const north = Math.cos(latitude) * Math.sin(declination) - Math.sin(latitude) * Math.cos(declination) * Math.cos(hourAngle);
   const bearing = .15 * Math.sin(days * TAU / 13);
@@ -85,9 +107,10 @@ export function sampleWorld(now = Date.now()) {
   const lightning = storm * smooth(0, .09, flashAge) * (1 - smooth(.09, .85, flashAge));
   const skyPhase = mod(seconds * .018, TAU);
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
-  const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12), clamp(mix(.10, .75, daylight) + twilight * .035), mix(.15, .78, daylight)];
+  const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   return {
     seconds, phase, altitude, daylight, night, twilight, coverage, humidity, wind, fog, houseLight,
+    moonlight, tide, wetness, season,
     // Night identities change at noon, hidden by daylight, and survive midnight.
     celestial: celestialProfile(nightIndex),
     fire: (1 - smooth(-.14, .065, altitude)) * (1 - rain * .82),

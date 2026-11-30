@@ -1,6 +1,7 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-8';
+import { drawTidalShore, drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 
@@ -16,6 +17,8 @@ function blend(a, b, amount) {
 
 function material(night, day, world, haze = 1, heated = null) {
   let color = blend(night, day, world.daylight);
+  const moonlight = (world.moonlight ?? 0) * (1 - world.daylight);
+  color = color.map((value, index) => value + [9, 15, 19][index] * moonlight);
   if (heated) color = blend(color, heated, world.fire * (1 - world.daylight * .72));
   return rgb(blend(color, world.skyTint, clamp(world.fog * haze * .5 + world.daylight * .025)));
 }
@@ -37,6 +40,10 @@ function conditions(world) {
     wind: clamp(world.wind ?? 1, 0, 3),
     fire: clamp(world.fire ?? 1),
     houseLight: clamp(world.houseLight ?? night),
+    tide: clamp(world.tide ?? .5),
+    wetness: clamp(world.wetness ?? 0),
+    rain: clamp(world.rain ?? 0),
+    moonlight: clamp(world.moonlight ?? 0),
     skyTint,
   };
 }
@@ -125,7 +132,7 @@ export function cabinLayout(width, height) {
   return lastCabinLayout;
 }
 
-function shore(ctx, terrain, x, y, size, flicker, world) {
+function shore(ctx, terrain, x, y, size, flicker, world, time) {
   const { width, height, points, groundAt } = terrain;
   const earth = ctx.createLinearGradient(0, height * .80, 0, height);
   earth.addColorStop(0, material([11, 21, 25], [83, 99, 73], world, .5));
@@ -139,6 +146,8 @@ function shore(ctx, terrain, x, y, size, flicker, world) {
   ctx.globalAlpha *= world.fire;
   glow(ctx, x, y + size * .2, size * 5.5, [[0, `rgba(214, 130, 58, ${.18 * flicker})`], [.45, 'rgba(161, 98, 45, .045)'], [1, 'rgba(161, 98, 45, 0)']], .38);
   ctx.restore();
+
+  drawWetGround(ctx, terrain, world, time);
   // Low-contrast grass breaks up the clearing without a detached platform shape.
   ctx.strokeStyle = material([17, 28, 27], [88, 105, 69], world, .35);
   ctx.lineWidth = .7;
@@ -208,7 +217,7 @@ function entryStone(ctx, stone, world) {
   polygon(ctx, stone.top, material([29, 39, 35], [124, 132, 113], world, .3));
 }
 
-function cabin(ctx, { scale, x, y }, world) {
+function cabin(ctx, { scale, x, y }, world, time) {
   const light = world.houseLight;
   ctx.save();
   ctx.translate(x, y);
@@ -265,6 +274,7 @@ function cabin(ctx, { scale, x, y }, world) {
   ctx.strokeStyle = material([35, 48, 47], [137, 154, 137], world, .4);
   ctx.lineWidth = .8;
   ctx.beginPath(); ctx.moveTo(...house.ridge[0]); ctx.lineTo(...house.ridge[1]); ctx.stroke();
+  drawWetRoof(ctx, house, world, time);
   // The shaft is cut by the same roof plane; flashing covers its intersection.
   polygon(ctx, house.flashing, material([11, 25, 29], [56, 76, 74], world, .4));
   polygon(ctx, house.chimneySilhouette, material([22, 34, 32], [105, 119, 102], world, .4));
@@ -417,7 +427,8 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
   glow(ctx, x, y - size * .4, size * 6.8, [[0, `rgba(231, 133, 54, ${.13 * flicker})`], [.35, 'rgba(186, 101, 37, .028)'], [1, 'rgba(186, 101, 37, 0)']]);
   ctx.restore();
 
-  shore(ctx, terrain, x, y, size, flicker, weather);
+  drawTidalShore(ctx, terrain, weather, time);
+  shore(ctx, terrain, x, y, size, flicker, weather, time);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather.wind, width / frame.scale);
   for (const tree of terrain.trees) {
@@ -425,7 +436,7 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
     ctx.beginPath(); ctx.ellipse(tree.x, tree.base + .7, tree.height * .035, tree.height * .009, 0, 0, TAU); ctx.fill();
     pine(ctx, tree.x, tree.base, tree.height, tree.phase, time, weather, tree.distant);
   }
-  cabin(ctx, layout, weather);
+  cabin(ctx, layout, weather, time);
   fire(ctx, x, y, size, time, flicker, weather);
   ctx.restore();
 }
