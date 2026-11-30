@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-15';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
 
 // NOAA describes arcs, folded ray curtains and diffuse pulsating patches:
 // https://www.swpc.noaa.gov/phenomena/aurora

@@ -1,4 +1,4 @@
-import { sampleWorld } from '../world/time.js?v=reverie-15';
+import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-18';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -113,10 +113,12 @@ export function createAmbience(button) {
   }
 
   function bird(world, slot) {
-    if (world.daylight < .65 || world.rain > .08 || world.wind > .72 || chance(slot + 73) > .24) return;
+    const warmth = world.warmth ?? .5;
+    if (world.daylight < .65 || world.rain > .08 || world.wind > .72 || (world.eclipseLight ?? 1) < .30
+      || chance(slot + 73) > .14 + warmth * .17) return;
     const start = context.currentTime + .08;
     const frequency = 1550 + chance(slot + 91) * 550;
-    const peak = .008 + chance(slot + 193) * .003;
+    const peak = (.008 + chance(slot + 193) * .003) * (.86 + warmth * .14);
     const notes = chance(slot + 251) > .27 ? 2 : 1;
     for (let note = 0; note < notes; note += 1) {
       const oscillator = context.createOscillator();
@@ -143,17 +145,23 @@ export function createAmbience(button) {
     if (!enabled || document.hidden || context.state !== 'running') return;
     const world = sampleWorld();
     const seconds = world.seconds;
-    const wind = clamp(world.wind);
+    // Listen from the same clearing as the trees and fire, while the distant
+    // surf follows the wind front further out to sea. No independent gust LFO.
+    const fit = Math.min(innerWidth / 1440, innerHeight / 1000);
+    const clearingX = 1440 * .245 * fit / Math.max(1, innerWidth);
+    const wind = sampleWind(world, clearingX, 1);
+    const seaWind = sampleWind(world, .66, .73);
     const rain = clamp(world.rain);
     const tide = clamp(world.tide ?? .5);
     const swell = .5 + .5 * Math.sin(seconds * TAU / 10.6 + Math.sin(seconds * .041) * .7);
-    const gust = .5 + .5 * Math.sin(seconds * .19 + Math.sin(seconds * .037) * 2);
-    target(layers.sea.gain, .054 + wind * .030 + swell * (.026 + tide * .010), .8);
-    target(layers.sea.frequency, 690 + wind * 440 + swell * 180);
+    const gust = clamp(world.gust?.[3] ?? wind);
+    const swellEnergy = .7 + clamp(world.gust?.[1] ?? 1) * .3;
+    target(layers.sea.gain, .054 + seaWind * .030 + swell * swellEnergy * (.026 + tide * .010), .8);
+    target(layers.sea.frequency, 690 + seaWind * 440 + swell * 180);
     target(layers.wind.gain, .014 + wind * (.055 + gust * .032));
     target(layers.wind.frequency, 1100 + wind * 850);
     target(layers.rain.gain, rain * .105);
-    target(layers.fire.gain, clamp(world.fire) * (.075 + gust * .026) * (1 - rain * .8));
+    target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8));
     const slot = Math.floor(seconds / 13);
     if (slot !== birdSlot) { birdSlot = slot; bird(world, slot); }
   }

@@ -3,6 +3,7 @@
 // inform the art; time and stellar rotation are deliberately accelerated.
 import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
+import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;
@@ -15,6 +16,16 @@ const mod = (x, n) => ((x % n) + n) % n;
 const mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ease = x => x * x * x * (x * (x * 6 - 15) + 10);
+
+// Screen-space propagation is shared by water, trees, smoke and sound.
+export function sampleWind(world, x, y = 1) {
+  const wind = clamp(world.wind ?? .3);
+  if (!world.gust) return wind;
+  const [direction, , phase, strength] = world.gust;
+  const space = ((x - .5) * Math.cos(direction) + (y - .75) * Math.sin(direction)) * 5;
+  const front = (.5 + .5 * Math.cos(phase - space)) ** 4;
+  return clamp(wind * .72 + front * strength * .40);
+}
 
 function random(index, seed) {
   let n = Math.imul(index ^ seed, 0x45d9f3b);
@@ -56,13 +67,18 @@ export function sampleWorld(now = Date.now()) {
   const phase = mod(days, 1);
   const hourAngle = (phase - .5) * TAU;
   const latitude = .70;
-  const declination = .36 * Math.sin(days * TAU / 9) + .045 * Math.sin(days * TAU / 17);
+  const declination = -.36 * Math.cos(days * TAU / 27) + .045 * Math.sin(days * TAU / 17);
   const altitude = Math.asin(Math.sin(latitude) * Math.sin(declination) + Math.cos(latitude) * Math.cos(declination) * Math.cos(hourAngle));
-  const daylight = smooth(-.13, .18, altitude);
+  const solarDaylight = smooth(-.13, .18, altitude);
+  const eclipse = solarEncounter(days, DAY_SECONDS);
+  const daylight = solarDaylight * eclipse.light;
   const night = 1 - smooth(-.27, -.075, altitude);
   const twilight = Math.exp(-(((altitude + .025) / .18) ** 2));
   const { character, coverage, humidity, rain } = weatherAt(seconds);
   const wind = .13 + weatherSignal(seconds, 52913, 510) * .87;
+  const gust = [-.35 + weatherSignal(seconds, 44149, 860) * 1.15,
+    .60 + weatherSignal(seconds, 54139, 260) * .40, mod(seconds * .047, TAU),
+    wind * (.35 + weatherSignal(seconds, 64997, 160) * .65)];
   const cooling = 1 - smooth(.00, .50, altitude);
   const fog = clamp(smooth(.58, .94, humidity) * (1 - wind * .75) * (.16 + cooling * .78));
   const lunarAngle = mod(days / 12, 1) * TAU;
@@ -77,6 +93,16 @@ export function sampleWorld(now = Date.now()) {
     + .14 * Math.cos(days * TAU * 2 - .3) + .025 * Math.sin(days * TAU + .4));
   const wetness = groundWetness(seconds);
   const season = mod(days / 27, 1);
+  const warmth = .5 - .5 * Math.cos(season * TAU);
+  const cold = smooth(.58, .94, 1 - warmth);
+  const dew = smooth(.57, .91, humidity) * cooling * (1 - rain * .85)
+    * (1 - wind * .72) * (.35 + (1 - solarDaylight) * .65);
+  const frost = cold * smooth(.52, .88, humidity) * (1 - rain) * (1 - smooth(-.04, .56, altitude));
+  const remoteMoisture = weatherSignal(seconds, 31847, 475);
+  const distantRain = smooth(.40, .80, remoteMoisture) * (.25 + humidity * .75) * (1 - rain * .35);
+  const distantMist = smooth(.47, .84, humidity) * (1 - wind * .62) * (.25 + cooling * .65);
+  const climate = [distantRain, .50 + Math.sin(seconds * .0017) * .29 + Math.sin(seconds * .0043) * .08,
+    .11 + weatherSignal(seconds, 59713, 630) * .13, distantMist];
   const east = -Math.cos(declination) * Math.sin(hourAngle);
   const north = Math.cos(latitude) * Math.sin(declination) - Math.sin(latitude) * Math.cos(declination) * Math.cos(hourAngle);
   const bearing = .15 * Math.sin(days * TAU / 13);
@@ -109,10 +135,13 @@ export function sampleWorld(now = Date.now()) {
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   return {
-    seconds, phase, altitude, daylight, night, twilight, coverage, humidity, wind, fog, houseLight,
-    moonlight, tide, wetness, season,
+    seconds, phase, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
+    moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse,
+    eclipseLight: eclipse.light,
+    starLight: Math.max(night, eclipse.totality * .5),
+    events: [sunsetFlash(days, altitude, coverage, fog), 1 - eclipse.light, eclipse.totality, warmth],
     // Night identities change at noon, hidden by daylight, and survive midnight.
-    celestial: celestialProfile(nightIndex),
+    celestial: celestialProfile(eclipse.obscuration > .001 ? Math.floor(eclipse.center + .3) : nightIndex),
     fire: (1 - smooth(-.14, .065, altitude)) * (1 - rain * .82),
     rain, aurora, nightCloud, seaGlow, rainbow, lightning,
     wonder: [encounter.kind, wonderStrength, encounter.seed, encounter.progress],

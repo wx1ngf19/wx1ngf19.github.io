@@ -13,7 +13,8 @@ export function groundLights(world, fire, flicker = 1) {
       dy: Math.sqrt(1 - horizontal * horizontal) * .23 * length,
       alpha: strength * clear * fade(.01, .16, altitude) });
   }
-  celestial('sun', world.sun?.[0], world.sun?.[2], .20 * (world.daylight ?? 0));
+  const solarDisc = 1 - clamp(world.eclipse?.obscuration ?? 0);
+  celestial('sun', world.sun?.[0], world.sun?.[2], .20 * (world.daylight ?? 0) * solarDisc);
   const moonPhase = .5 - .5 * Math.cos(world.moon?.[2] ?? 0);
   celestial('moon', world.moon?.[0], world.moon?.[3], .065 * (world.night ?? 0) * moonPhase);
   if ((world.fire ?? 0) > .001) lights.push({ kind: 'fire', x: fire.x, y: fire.y,

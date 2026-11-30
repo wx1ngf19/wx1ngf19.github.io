@@ -1,9 +1,11 @@
-import { drawCamp } from './camp.js?v=reverie-16';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-15';
-import { drawRain } from './atmosphere.js?v=reverie-15';
-import { fragmentSource } from './sky.js?v=reverie-15';
+import { drawCamp } from './camp.js?v=reverie-18';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-18';
+import { drawRain } from './atmosphere.js?v=reverie-18';
+import { fragmentSource } from './sky.js?v=reverie-18';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-15';
+import { sampleWorld, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-18';
+import { createSeaTouch } from './sea-touch.js?v=reverie-1';
+import { shoreGeometry } from './geometry/shore.js?v=reverie-8';
 
 
 const vertexSource = `
@@ -57,11 +59,22 @@ function makeRenderer(canvas) {
   const position = gl.getAttribLocation(program, 'aPosition');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
   let frameCount = 0, frameTotal = 0;
+  // The sea borrows one small image of the actual sky, four times a second.
+  // This avoids evaluating the atmospheric shader again for every water pixel.
+  const reflection = gl.createTexture();
+  const mirror = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, reflection);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  let mirrorWidth = 1, mirrorHeight = 1, mirrorReady = false;
+  let lastReflection = -100, lastWorldReflection = -100;
 
   return {
     resize(width, height) {
@@ -72,6 +85,16 @@ function makeRenderer(canvas) {
       canvas.height = Math.max(1, Math.round(height * ratio));
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(uniforms.uResolution, width, height);
+      mirrorHeight = Math.max(1, Math.min(256, Math.round(320 * height / width)));
+      mirrorWidth = Math.max(1, Math.min(384, Math.round(mirrorHeight * width / height)));
+      gl.uniform1f(uniforms.uReflectionTexelY, 1 / mirrorHeight);
+      gl.bindTexture(gl.TEXTURE_2D, reflection);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mirrorWidth, mirrorHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mirror);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflection, 0);
+      mirrorReady = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      lastReflection = -100;
     },
     observeFrame(elapsed) {
       if (elapsed > 1000) return;
@@ -97,6 +120,13 @@ function makeRenderer(canvas) {
       gl.uniform3f(uniforms.uRipple, ripple.x, ripple.y, ripple.time);
       gl.uniform3f(uniforms.uSun, ...world.sun);
       gl.uniform4f(uniforms.uMoon, ...world.moon);
+      const e = world.eclipse;
+      gl.uniform4f(uniforms.uEclipse, world.sun[0] + e.offset[0] / (viewportWidth / viewportHeight),
+        world.sun[1] + e.offset[1], e.radius, e.obscuration);
+      gl.uniform4f(uniforms.uWind, ...world.gust);
+      gl.uniform4f(uniforms.uClimate, ...world.climate);
+      gl.uniform4f(uniforms.uEvents, ...world.events);
+      gl.uniform4f(uniforms.uSeason, world.warmth, world.cold, world.dew, world.frost);
       gl.uniform1f(uniforms.uMoonlight, world.moonlight);
       gl.uniform4f(uniforms.uWorld, world.daylight, world.night, world.twilight, world.fire);
       gl.uniform4f(uniforms.uWeather, world.coverage, world.fog, world.wind, world.humidity);
@@ -115,11 +145,29 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uWonderPose, ...(world.wonderPose || [0, 0, 0, 0]));
       gl.uniform4f(uniforms.uWaves, ...world.waves);
       gl.uniform1f(uniforms.uMotion, motion);
+      if (mirrorReady && (time - lastReflection >= .25 || Math.abs(world.seconds - lastWorldReflection) > 1)) {
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, mirror);
+        gl.viewport(0, 0, mirrorWidth, mirrorHeight);
+        gl.uniform1f(uniforms.uPass, 1);
+        gl.uniform1f(uniforms.uReflectionReady, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        lastReflection = time;
+        lastWorldReflection = world.seconds;
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindTexture(gl.TEXTURE_2D, reflection);
+      gl.uniform1i(uniforms.uSkyReflection, 0);
+      gl.uniform1f(uniforms.uPass, 0);
+      gl.uniform1f(uniforms.uReflectionReady, mirrorReady ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     destroy() {
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
+      gl.deleteFramebuffer(mirror);
+      gl.deleteTexture(reflection);
     },
   };
 }
@@ -187,6 +235,7 @@ export function prepareNightStars(width, height, celestial = DEFAULT_NIGHT) {
 export function createUniverse(surface, starCanvas) {
   const root = document.documentElement;
   const context = starCanvas.getContext('2d');
+  const seaTouch = createSeaTouch();
   let renderer = null;
   try {
     renderer = makeRenderer(surface);
@@ -258,8 +307,9 @@ export function createUniverse(surface, starCanvas) {
       context.arc(lens.x, lens.y, lens.coreRadius, 0, Math.PI * 2);
       context.clip('evenodd');
     }
-    const starVisibility = world.night * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
+    const starVisibility = (world.starLight ?? world.night) * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
     if (starVisibility > .001) for (const star of stars) {
+      if (world.night < .01 && !star.prominent) continue;
       const depth = star.band ? 1 : .65 + star.depth * .35;
       const sx = star.x - width * .5;
       const sy = centerY - star.y;
@@ -352,6 +402,7 @@ export function createUniverse(surface, starCanvas) {
     }
 
     drawSkyMeteors(context, width, height, world, motionAmount, cloudAt);
+    seaTouch.draw(context, width, height, time, world, motionAmount);
     drawBirds(context, width, height, world, motionAmount);
     drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount), world });
     drawLife(context, width, height, world, motionAmount);
@@ -415,6 +466,7 @@ export function createUniverse(surface, starCanvas) {
 
   function visibilityChange() {
     if (document.hidden) {
+      seaTouch.clear();
       cancelAnimationFrame(request);
       request = 0;
     } else resume();
@@ -443,8 +495,15 @@ export function createUniverse(surface, starCanvas) {
   resume();
 
   return {
-    setPointer(x, y) { target.x = x; target.y = y; },
+    setPointer(x, y) {
+      target.x = x;
+      target.y = y;
+      if (motionAmount > .5) seaTouch.add((x * .5 + .5) * width, (.5 - y * .5) * height, time, world, width, height);
+    },
     interact(x, y) {
+      const screenX = x * width, screenY = (1 - y) * height;
+      if (y < SEA_LEVEL && screenY >= shoreGeometry(width, height).groundAt(screenX)) return;
+      if (motionAmount > .5) seaTouch.add(screenX, screenY, time, world, width, height);
       const effect = y < SEA_LEVEL ? ripple : starlight;
       effect.x = x;
       effect.y = y;
@@ -454,11 +513,13 @@ export function createUniverse(surface, starCanvas) {
     setActive(value) {
       active = value;
       if (!active) {
+        seaTouch.clear();
         cancelAnimationFrame(request);
         request = 0;
       } else resume();
     },
     destroy() {
+      seaTouch.clear();
       cancelAnimationFrame(request);
       cancelAnimationFrame(resizing);
       renderer?.destroy();

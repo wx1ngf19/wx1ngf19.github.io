@@ -1,7 +1,9 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-15';
-import { atmosphereSource } from './atmosphere.js?v=reverie-15';
-import { daylightSource } from './daylight.js?v=reverie-15';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
+import { atmosphereSource } from './atmosphere.js?v=reverie-18';
+import { daylightSource } from './daylight.js?v=reverie-18';
 import { wonderSource } from './wonders.js?v=reverie-1';
+import { weatherSource } from './weather.js?v=reverie-1';
+import { oceanSource } from './ocean.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
@@ -12,7 +14,9 @@ uniform vec3 uRipple, uSun;
 uniform vec4 uMoon, uWorld, uWeather, uWaves, uCosmos, uPhenomena, uSkyFlow, uCloudForm;
 uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
-uniform float uMoonlight;
+uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
+uniform sampler2D uSkyReflection;
+uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason;
 
 float hash(vec2 p) {
   vec2 cell = mod(p, 256.0);
@@ -121,6 +125,7 @@ vec3 galacticSky(vec2 p, float aspect) {
 }
 ${wonderSource}
 ${daylightSource}
+${weatherSource}
 ${atmosphereSource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
@@ -136,6 +141,7 @@ vec3 sky(vec2 p, float aspect) {
   // Scattered moonlight raises the whole sky's floor and hides diffuse stars.
   nightSky += vec3(0.026, 0.041, 0.054) * uMoonlight * (0.55 + h * 0.45);
   vec3 daySky = mix(vec3(0.66, 0.79, 0.84), vec3(0.075, 0.32, 0.59), pow(h, 0.48));
+  daySky += (uSeason.x - 0.5) * vec3(0.025, 0.012, -0.012) * (1.0 - h);
   vec3 color = mix(nightSky, daySky, day);
   float sunset = dusk * exp(-h * 3.1);
   float towardSun = exp(-square((p.x - sun.x) * 1.3));
@@ -159,20 +165,23 @@ vec3 sky(vec2 p, float aspect) {
     directHalo = exp(-sunDistance * 45.0) * 0.38 * directSourceVisibility(sun);
     directHalo *= 1.0 - smoothstep(0.12, 0.16, sunDistance);
   }
-  color += tint * (exp(-sunDistance * 9.0) * 0.17 + directHalo) * sunVisible;
-  color = mix(color, tint * 1.1, (1.0 - smoothstep(0.010, 0.012, sunDistance)) * sunVisible);
+  color += tint * (exp(-sunDistance * 9.0) * 0.17 + directHalo) * sunVisible * (1.0 - uEclipse.w);
+  color += eclipseCorona(p, aspect);
+  float solarDisk = (1.0 - smoothstep(0.010, 0.012, sunDistance)) * sunVisible;
+  color = mix(color, tint * 1.1, solarDisk * (1.0 - eclipseDiskMask(p, aspect)));
+  color += greenFlash(p, aspect);
 
   vec2 moon = vec2((uMoon.x - 0.5) * aspect, uMoon.y);
   vec2 m = (p - moon) / 0.010;
   float mr = length(m);
-  if (mr < 1.0 && uMoon.w > -0.02) {
+  if (mr < 1.0 && uMoon.w > -0.02 && uEclipse.w < 0.01) {
     float z = sqrt(max(0.0, 1.0 - mr * mr));
     float lit = max(0.0, dot(vec3(m, z), vec3(sin(uMoon.z), 0.0, -cos(uMoon.z))));
     vec3 moonColor = vec3(0.68, 0.73, 0.71) * (0.07 + lit * 0.85);
     float lunarOpacity = (1.0 - smoothstep(0.89, 1.0, mr)) * (night * 0.94 + (1.0 - night) * lit * 0.34);
-    color = mix(color, max(color, moonColor), lunarOpacity);
+    color = mix(color, max(color, moonColor), lunarOpacity * (1.0 - smoothstep(0.0, 0.01, uEclipse.w)));
   }
-  color += lunarHalo(p, moon);
+  color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005) {
@@ -216,6 +225,7 @@ vec3 sky(vec2 p, float aspect) {
 
   // Opaque rock blocks the solar/lunar disks; aerial perspective lightens its
   // own colour instead of mixing the background sun through its surface.
+  color = remoteRain(color, p, aspect);
   float land = headlandMask(p);
   vec3 mountain = mix(vec3(0.012, 0.027, 0.039), vec3(0.30, 0.45, 0.47), day);
   mountain += vec3(0.012, 0.019, 0.024) * uMoonlight;
@@ -228,6 +238,7 @@ vec3 sky(vec2 p, float aspect) {
   mistColor += tint * dusk * 0.12;
   return mix(color, mistColor, mist * 0.92);
 }
+${oceanSource}
 void main() {
   vec2 uv = vUv;
   float aspect = uResolution.x / uResolution.y;
@@ -236,50 +247,10 @@ void main() {
   vec3 color;
   if (uv.y >= horizon) color = sky(p, aspect);
   else {
-    float depth = horizon - uv.y;
-    vec2 water = vec2(p.x * 3.2 / (depth + 0.075), 0.65 / (depth + 0.028));
-    float swell = noise(water * vec2(0.55, 0.24) + uWaves.xy * vec2(1.4, 1.1));
-    float small = noise(water * vec2(1.7, 0.8) + uWaves.zw * 0.9);
-    float angle = water.y * 2.1 + swell * 5.8 + (sin(water.x * 0.7) * uWaves.y + cos(water.x * 0.7) * uWaves.x) * 0.55;
-    float wave = sin(angle) * uWaves.y - cos(angle) * uWaves.x;
-    float crest = pow(max(wave, 0.0), 15.0);
-    float fineAngle = water.y * 5.3 + small * 5.0;
-    float fine = pow(max(sin(fineAngle) * uWaves.w - cos(fineAngle) * uWaves.z, 0.0), 22.0);
-    color = mix(vec3(0.008, 0.021, 0.033), vec3(0.085, 0.28, 0.32), uWorld.x);
-    color += vec3(0.009, 0.018, 0.026) * uMoonlight;
-    color += mix(vec3(0.05, 0.11, 0.15), vec3(0.12, 0.27, 0.30), uWorld.x) * (crest * 0.45 + fine * 0.18) * (0.65 + uWeather.z * 0.55) * (0.3 + uMotion * 0.7);
-    float sunX = (uSun.x - 0.5) * aspect + (swell - 0.5) * depth * 0.7;
-    float reflection = exp(-square((p.x - sunX) / (0.018 + depth * 0.88)));
-    vec2 solarSource = vec2((uSun.x - 0.5) * aspect, uSun.y);
-    if (uSun.z > -0.08 && reflection > 0.001) {
-      color += sunlight() * reflection * (crest * 0.7 + fine * 0.32) * exp(-depth * 4.0) * smoothstep(-0.08, 0.12, uSun.z) * waterSourceVisibility(solarSource, depth);
-    }
-    float moonX = (uMoon.x - 0.5) * aspect + (swell - 0.5) * depth * 0.5;
-    float lunar = exp(-square((p.x - moonX) / (0.02 + depth * 0.75)));
-    vec2 lunarSource = vec2((uMoon.x - 0.5) * aspect, uMoon.y);
-    if (uWorld.y > 0.001 && uMoon.w > 0.0 && lunar > 0.001) {
-      color += vec3(0.23, 0.29, 0.30) * lunar * (crest * 0.45 + fine * 0.15) * uWorld.y * sin(uMoon.w) * (0.5 - 0.5 * cos(uMoon.z)) * waterSourceVisibility(lunarSource, depth);
-    }
-    color += vec3(0.32, 0.14, 0.055) * uWorld.z * exp(-depth * 4.0) * 0.25;
-    if (uPhenomena.z > 0.001) {
-      float bloom = noise(water * vec2(0.18, 0.09) + uSkyFlow.zw * 0.3);
-      float livingFoam = (crest * 0.75 + fine * 0.65) * (0.12 + 0.88 * smoothstep(0.32, 0.67, bloom));
-      color += vec3(0.015, 0.33, 0.48) * livingFoam * uPhenomena.z * smoothstep(0.012, 0.10, depth);
-    }
-    float age = uTime - uRipple.z;
-    if (age >= 0.0 && age < 5.0) {
-      vec2 center = vec2((uRipple.x - 0.5) * aspect, uRipple.y);
-      float radius = length((p - center) * vec2(1.0, 1.7));
-      float ring = max(sin((radius - age * 0.13) * 100.0), 0.0);
-      float envelope = exp(-square((radius - age * 0.13) * 19.0)) * exp(-age * 1.1);
-      color += mix(vec3(0.13, 0.22, 0.24), vec3(0.31, 0.45, 0.43), uWorld.x) * ring * envelope * 0.4;
-    }
-    color *= seaCloudShadow(p, depth, aspect);
-    color *= 0.45 + 0.55 * smoothstep(0.0, 0.15, uv.y);
-    float mist = 1.0 - exp(-uWeather.y * 4.0 * exp(-depth * 10.0));
-    color = mix(color, mix(vec3(0.07, 0.10, 0.13), vec3(0.60, 0.70, 0.72), uWorld.x), mist);
-    color += mix(vec3(0.06, 0.11, 0.14), vec3(0.21, 0.36, 0.39), uWorld.x) * exp(-depth * 85.0);
+    if (uPass > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    color = ocean(p, aspect, horizon - uv.y);
   }
+  color = localWeather(color, p, aspect, max(0.0, (p.y - horizon) / (1.0 - horizon)));
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);

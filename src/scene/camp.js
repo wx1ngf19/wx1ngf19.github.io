@@ -1,7 +1,8 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-8';
-import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-2';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-18';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-18';
+import { sampleWind } from '../world/time.js?v=reverie-18';
 
 const TAU = Math.PI * 2;
 
@@ -43,6 +44,10 @@ function conditions(world) {
     wetness: clamp(world.wetness ?? 0),
     rain: clamp(world.rain ?? 0),
     moonlight: clamp(world.moonlight ?? 0),
+    seconds: world.seconds ?? 0,
+    gust: world.gust,
+    dew: clamp(world.dew ?? 0),
+    frost: clamp(world.frost ?? 0),
     skyTint,
   };
 }
@@ -65,12 +70,21 @@ function glow(ctx, x, y, radius, stops, stretch = 1) {
   ctx.restore();
 }
 
-function treeSway(height, phase, time, wind) {
-  return height * .012 * (Math.sin(time * .67 + phase) * 1.65 + Math.sin(time * 1.13 + phase * .7) * .55) * wind;
+function treeSway(height, phase, time, wind, direction) {
+  const flutter = Math.sin(time * .67 + phase) * .62 + Math.sin(time * 1.13 + phase * .7) * .23;
+  return height * (.010 * direction + .009 * flutter) * wind;
+}
+
+function windHere(world, x) {
+  return sampleWind(world, x * world.windScale, 1);
+}
+
+function windDirection(world) {
+  return Math.cos(world.gust?.[0] ?? 0);
 }
 
 function pine(ctx, x, base, height, phase, time, world, distant = false) {
-  const sway = treeSway(height, phase, time, world.wind);
+  const sway = treeSway(height, phase, time, world.wind, windDirection(world));
   const tone = distant ? material([12, 24, 29], [65, 91, 78], world, 1.3) : material([4, 12, 17], [33, 65, 44], world, .6);
   const trunk = distant ? material([17, 29, 32], [81, 87, 64], world, 1.3) : material([10, 20, 24], [78, 76, 52], world, .6);
   const branchLight = material([36, 39, 30], [74, 105, 62], world, .6, [80, 68, 39]);
@@ -155,18 +169,21 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
     const gx = ((index * .61803398875) % 1) * width * .52;
     const edge = groundAt(gx) + 9;
     const gy = edge + ((index * .41421356237) % 1) * Math.max(0, height - edge - 3);
-    ctx.beginPath(); ctx.moveTo(gx - 2, gy); ctx.lineTo(gx, gy - 2.5);
-    ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 1.5); ctx.stroke();
+    const bend = windHere(world, gx) * windDirection(world) * 1.3;
+    ctx.beginPath(); ctx.moveTo(gx - 2, gy); ctx.lineTo(gx + bend, gy - 2.5);
+    ctx.moveTo(gx, gy); ctx.lineTo(gx + 3 + bend, gy - 1.5); ctx.stroke();
   }
   ctx.restore();
 }
 
-function drawGroundShadows(ctx, terrain, layout, lights, time, wind, viewportWidth) {
-  const casters = terrain.trees.map(tree => ({ x: tree.x, y: tree.base,
-    vertices: [[0, 0], [-.18, .17], [-.11, .45], [-.055, .73], [0, 1],
-      [.055, .73], [.11, .45], [.18, .17]].map(([x, h]) =>
-      [tree.x + x * tree.height + treeSway(tree.height, tree.phase, time, wind) * h * h,
-        tree.base, h * tree.height]) }));
+function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWidth) {
+  const casters = terrain.trees.map(tree => {
+    const sway = treeSway(tree.height, tree.phase, time, windHere(world, tree.x), windDirection(world));
+    return { x: tree.x, y: tree.base,
+      vertices: [[0, 0], [-.18, .17], [-.11, .45], [-.055, .73], [0, 1],
+        [.055, .73], [.11, .45], [.18, .17]].map(([x, h]) =>
+        [tree.x + x * tree.height + sway * h * h, tree.base, h * tree.height]) };
+  });
   casters.push({ x: layout.x, y: layout.y,
     vertices: cabinShadowVertices.map(([x, y, h]) =>
       [layout.x + x * layout.scale, layout.y + y * layout.scale, h * layout.scale]) });
@@ -323,11 +340,12 @@ function fire(ctx, x, y, size, time, flicker, world) {
   ctx.fillStyle = material([11, 17, 17], [61, 65, 49], world, .3);
   ctx.beginPath(); ctx.ellipse(0, .10, 1.05, .30, .04, 0, TAU); ctx.fill();
 
-  const wind = (Math.sin(time * .63) * .12 + Math.sin(time * 1.07 + .7) * .045) * world.wind;
+  const direction = windDirection(world);
+  const wind = (direction * .18 + Math.sin(time * .63) * .07 + Math.sin(time * 1.07 + .7) * .025) * world.wind;
   // Smoke and sparks are fixed populations animated exclusively by scene time.
   for (let index = 0; index < 5; index += 1) {
     const phase = (time * .062 + index / 5) % 1;
-    const sx = phase * (.4 * world.wind + wind * 4) + Math.sin(phase * 5.5 + time * .31) * phase * .28 * world.wind;
+    const sx = phase * (.4 * direction * world.wind + wind * 4) + Math.sin(phase * 5.5 + time * .31) * phase * .28 * world.wind;
     const sy = -1.08 - phase * 3.2;
     const alpha = Math.sin(phase * Math.PI) * .035 * world.fire;
     glow(ctx, sx, sy, .28 + phase * .63, [[0, `rgba(163, 164, 145, ${alpha})`], [1, 'rgba(163, 164, 145, 0)']], .65 + phase * .6);
@@ -383,7 +401,7 @@ function fire(ctx, x, y, size, time, flicker, world) {
   [[-.65, .37, .29, .15], [-.08, .47, .34, .18], [.52, .39, .29, .17]].forEach(([dx, dy, rx, ry]) => stone(dx, dy, rx, ry, true));
   for (let index = 0; index < 12; index += 1) {
     const phase = (time * (.105 + index * .003) + index * .273) % 1;
-    const ex = Math.sin(phase * 6 + index * 2.9) * (.16 + phase * .43) + phase * (.7 + wind * 3);
+    const ex = Math.sin(phase * 6 + index * 2.9) * (.16 + phase * .43) + phase * (.7 * direction + wind * 3);
     const ey = -.55 - phase * (2.5 + index % 4 * .3);
     const alpha = Math.sin(phase * Math.PI) * .60 * world.fire;
     ctx.fillStyle = `rgba(246, ${151 + index % 4 * 17}, 78, ${alpha})`;
@@ -402,6 +420,7 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
   const layout = cabinComposition;
   const flicker = .94 + Math.sin(time * 5.4) * .055 + Math.sin(time * 8.7) * .035;
   const weather = conditions(world);
+  weather.windScale = frame.scale / width;
   ctx.save();
   ctx.translate(frame.x, frame.y);
   ctx.scale(frame.scale, frame.scale);
@@ -414,13 +433,13 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
 
   shore(ctx, terrain, x, y, size, flicker, weather, time);
   // Celestial positions remain relative to the actual visible sky after fitting.
-  drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather.wind, width / frame.scale);
+  drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather, width / frame.scale);
   for (const tree of terrain.trees) {
     ctx.fillStyle = `rgba(2, 11, 14, ${tree.distant ? .12 : .20})`;
     ctx.beginPath(); ctx.ellipse(tree.x, tree.base + .7, tree.height * .035, tree.height * .009, 0, 0, TAU); ctx.fill();
-    pine(ctx, tree.x, tree.base, tree.height, tree.phase, time, weather, tree.distant);
+    pine(ctx, tree.x, tree.base, tree.height, tree.phase, time, { ...weather, wind: windHere(weather, tree.x) }, tree.distant);
   }
   cabin(ctx, layout, weather, time);
-  fire(ctx, x, y, size, time, flicker, weather);
+  fire(ctx, x, y, size, time, flicker, { ...weather, wind: windHere(weather, x) });
   ctx.restore();
 }

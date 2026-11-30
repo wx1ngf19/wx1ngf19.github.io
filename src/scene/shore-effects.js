@@ -18,14 +18,16 @@ function polygon(ctx, points, fill) {
 
 /** Rain leaves small hollows reflective after the rain itself has moved on. */
 export function drawWetGround(ctx, terrain, world, time) {
-  if (world.wetness < .015) return;
+  const wetness = world.wetness ?? 0;
+  const dew = (world.dew ?? 0) * (1 - wetness * .75);
+  if (wetness < .015 && dew < .015) return;
   const { width, height } = terrain;
   ctx.save();
   polygon(ctx, [...terrain.points, [0, height]]);
   ctx.clip();
-  ctx.fillStyle = `rgba(7, 23, 26, ${world.wetness * .12})`;
+  ctx.fillStyle = `rgba(7, 23, 26, ${wetness * .12})`;
   ctx.fillRect(0, height * .8, width * .54, height * .2);
-  const visibility = world.wetness ** 1.45;
+  const visibility = wetness ** 1.45;
   for (const [fraction, depth, radius, phase] of [[.193, .975, 24, .4], [.308, .977, 16, 2.1], [.405, .989, 22, 4.7]]) {
     const x = width * fraction, y = height * depth;
     const ry = 1.6 + radius * .065;
@@ -57,14 +59,30 @@ export function drawWetGround(ctx, terrain, world, time) {
     }
     ctx.restore();
   }
+  // Morning moisture catches light only on a few upward grass tips.
+  // The clearings remain one solid piece of land; this never follows the coast.
+  if (dew > .015) {
+    const lit = dew * (.025 + world.daylight * .19 + world.moonlight * .05);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = `rgba(188, 218, 207, ${lit})`;
+    for (let index = 0; index < 28; index += 1) {
+      const x = width * (.022 + ((index * .61803398875) % 1) * .40);
+      const edge = terrain.groundAt(x) + 13;
+      const y = edge + ((index * .41421356237) % 1) * Math.max(0, height - edge - 5);
+      ctx.beginPath(); ctx.ellipse(x, y, .65 + index % 3 * .16, .35, -.3, 0, TAU); ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
 /** Roof sheen follows the planes; occasional residual drops fall from the eaves. */
 export function drawWetRoof(ctx, roof, world, time) {
-  if (world.wetness < .025) return;
+  const wetness = world.wetness ?? 0;
+  const dew = (world.dew ?? 0) * (1 - wetness * .6);
+  const frost = world.frost ?? 0;
+  if (wetness < .025 && dew < .025 && frost < .025) return;
   ctx.save();
-  ctx.globalAlpha = world.wetness;
+  ctx.globalAlpha = wetness;
   polygon(ctx, roof.roofSilhouette, 'rgba(5, 22, 29, .15)');
   for (const [plane, side] of [[roof.roofLeft, -1], [roof.roofRight, 1]]) {
     ctx.save(); polygon(ctx, plane); ctx.clip();
@@ -81,7 +99,7 @@ export function drawWetRoof(ctx, roof, world, time) {
     }
     ctx.restore();
   }
-  const strength = clamp((world.wetness - .20) * 1.25) * (.35 + world.rain * .65);
+  const strength = clamp((wetness - .20) * 1.25) * (.35 + world.rain * .65);
   if (strength > .015) for (let index = 0; index < 2; index += 1) {
     const point = index ? roof.roofRight[2] : roof.roofLeft[0];
     const cycle = 9.3 + index * 4.7;
@@ -93,6 +111,36 @@ export function drawWetRoof(ctx, roof, world, time) {
     ctx.strokeStyle = `rgba(182, 216, 214, ${strength * (.15 + world.daylight * .34 + world.moonlight * .25) * (1 - fall)})`;
     ctx.lineWidth = .48;
     ctx.beginPath(); ctx.moveTo(point[0] + index * .7, y); ctx.lineTo(point[0] + index * .7, Math.min(ground, y + .9 + fall * 1.3)); ctx.stroke();
+  }
+  // A few exposed patches frost over during cold, damp dawns. The flecks sit
+  // inside each roof plane and melt continuously with the shared world clock.
+  ctx.globalAlpha = 1;
+  const glint = .035 + world.daylight * .34 + world.moonlight * .13;
+  for (const [plane, side] of [[roof.roofLeft, -1], [roof.roofRight, 1]]) {
+    ctx.save(); polygon(ctx, plane); ctx.clip();
+    for (let index = 0; index < 18; index += 1) {
+      const distance = .05 + ((index * .61803398875) % 1) * .90;
+      const slope = .21 + ((index * .41421356237) % 1) * .73;
+      const ridge = blend(roof.ridge[0], roof.ridge[1], distance);
+      const eave = blend(plane[side < 0 ? 0 : 3], plane[side < 0 ? 3 : 2], distance);
+      const point = blend(ridge, eave, slope);
+      if (frost > .025) {
+        ctx.strokeStyle = `rgba(203, 222, 216, ${frost * glint * (.5 + index % 3 * .15)})`;
+        ctx.lineWidth = .48 + index % 3 * .13;
+        const spread = .65 + index % 4 * .43;
+        ctx.beginPath();
+        ctx.moveTo(point[0] - spread, point[1] + spread * .38);
+        ctx.lineTo(point[0] + spread, point[1] - spread * .38);
+        ctx.moveTo(point[0] - .3, point[1] - spread * .46);
+        ctx.lineTo(point[0] + .3, point[1] + spread * .46);
+        ctx.stroke();
+      }
+      if (dew > .025 && index % 3 === 0) {
+        ctx.fillStyle = `rgba(189, 217, 208, ${dew * glint * .53})`;
+        ctx.beginPath(); ctx.ellipse(point[0], point[1], .48, .22, -.35, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
   }
   ctx.restore();
 }

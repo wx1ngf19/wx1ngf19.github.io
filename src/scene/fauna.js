@@ -1,4 +1,4 @@
-import { smooth, SEA_LEVEL } from '../world/time.js?v=reverie-15';
+import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-18';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 
 const TAU = Math.PI * 2;
@@ -132,13 +132,28 @@ function drawShip(ctx, width, height, world) {
   ctx.moveTo(x - scale * .4, y + scale * 3.7);
   ctx.lineTo(x + scale * .5, y + scale * 3.7);
   ctx.stroke();
+  // Only luminous-water nights reveal the small disturbed wake. Broken glints
+  // decay behind the moving ship and remain below the horizon, under the land.
+  const wake = Math.max(0, (world.seaGlow ?? 0) - .10) * fade;
+  if (wake > .005) for (let part = 0; part < 5; part += 1) {
+    const back = (2.5 + part * 3.1) * scale * visit.direction;
+    const ripple = Math.sin(world.seconds * .63 + part * .9) * .38 * scale;
+    ctx.strokeStyle = `rgba(110, 210, 207, ${wake * .24 * (1 - part / 5)})`;
+    ctx.lineWidth = .7 * scale;
+    ctx.beginPath();
+    ctx.moveTo(x - back - scale, y + scale * (1.1 + part * .12) + ripple);
+    ctx.lineTo(x - back + scale * .9, y + scale * (1.1 + part * .12) - ripple * .4);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
 // Water-level visitors are drawn before the solid shore, which naturally hides them.
 export function drawBirds(ctx, width, height, world, motion) {
   if (!ctx || width <= 0 || height <= 0) return;
-  const visibility = smooth(.12, .42, world.daylight) * (1 - smooth(.06, .24, world.rain));
+  const warmth = world.warmth ?? (.5 - .5 * Math.cos((world.season ?? .5) * TAU));
+  const visibility = smooth(.12, .42, world.daylight) * (1 - smooth(.06, .24, world.rain))
+    * (.72 + warmth * .28);
   if (visibility >= .001) {
     drawFlock(ctx, width, height, world, motion, visibility);
     drawSkimmers(ctx, width, height, world, motion, visibility * (1 - world.fog * .8));
@@ -149,16 +164,17 @@ export function drawBirds(ctx, width, height, world, motion) {
 // Fireflies stay in the forest's open understory, away from the cabin and fire.
 export function drawLife(ctx, width, height, world, motion = 1) {
   if (!ctx || width <= 0 || height <= 0) return;
-  const warmth = .5 - .5 * Math.cos((world.season ?? .5) * TAU);
+  const warmth = world.warmth ?? (.5 - .5 * Math.cos((world.season ?? .5) * TAU));
+  const frame = foregroundFrame(width, height);
+  const understoryWind = sampleWind(world, shoreComposition.width * .22 * frame.scale / width, 1);
   const suitability = world.night * smooth(.38, .78, warmth)
-    * (1 - smooth(.22, .61, world.wind)) * (1 - smooth(.015, .16, world.rain));
+    * (1 - smooth(.22, .61, understoryWind)) * (1 - smooth(.015, .16, world.rain));
   if (suitability < .015) return;
   const visit = Math.floor(world.seconds / 77);
   if (seeded(visit, 83171) < .42) return;
   const elapsed = mod(world.seconds, 77);
   const envelope = smooth(4, 14, elapsed) * (1 - smooth(57, 73, elapsed)) * suitability;
   if (envelope < .005) return;
-  const frame = foregroundFrame(width, height);
   const time = world.seconds * Math.max(.25, motion);
   const count = 3 + Math.floor(seeded(visit, 36341) * 4);
   ctx.save();
