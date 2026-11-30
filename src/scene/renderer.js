@@ -1,4 +1,4 @@
-import { drawCamp } from './camp.js?v=reverie-15';
+import { drawCamp } from './camp.js?v=reverie-16';
 import { drawBirds, drawLife } from './fauna.js?v=reverie-15';
 import { drawRain } from './atmosphere.js?v=reverie-15';
 import { fragmentSource } from './sky.js?v=reverie-15';

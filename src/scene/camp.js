@@ -1,7 +1,7 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-8';
-import { drawTidalShore, drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-1';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 
@@ -40,7 +40,6 @@ function conditions(world) {
     wind: clamp(world.wind ?? 1, 0, 3),
     fire: clamp(world.fire ?? 1),
     houseLight: clamp(world.houseLight ?? night),
-    tide: clamp(world.tide ?? .5),
     wetness: clamp(world.wetness ?? 0),
     rain: clamp(world.rain ?? 0),
     moonlight: clamp(world.moonlight ?? 0),
@@ -160,20 +159,6 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
     ctx.moveTo(gx, gy); ctx.lineTo(gx + 3, gy - 1.5); ctx.stroke();
   }
   ctx.restore();
-
-  ctx.strokeStyle = material([31, 44, 45], [128, 139, 113], world, .5);
-  ctx.lineWidth = .7;
-  ctx.beginPath();
-  points.slice(0, 11).forEach(([px, py], index) => index ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
-  ctx.stroke();
-  const edgeLight = ctx.createLinearGradient(x - size * 3, 0, x + size * 3, 0);
-  edgeLight.addColorStop(0, 'rgba(179, 118, 63, 0)');
-  edgeLight.addColorStop(.5, `rgba(208, 145, 77, ${.29 * flicker * world.fire})`);
-  edgeLight.addColorStop(1, 'rgba(179, 118, 63, 0)');
-  ctx.strokeStyle = edgeLight;
-  ctx.beginPath();
-  points.slice(3, 9).forEach(([px, py], index) => index ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
-  ctx.stroke();
 }
 
 function drawGroundShadows(ctx, terrain, layout, lights, time, wind, viewportWidth) {
@@ -427,7 +412,6 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
   glow(ctx, x, y - size * .4, size * 6.8, [[0, `rgba(231, 133, 54, ${.13 * flicker})`], [.35, 'rgba(186, 101, 37, .028)'], [1, 'rgba(186, 101, 37, 0)']]);
   ctx.restore();
 
-  drawTidalShore(ctx, terrain, weather, time);
   shore(ctx, terrain, x, y, size, flicker, weather, time);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather.wind, width / frame.scale);

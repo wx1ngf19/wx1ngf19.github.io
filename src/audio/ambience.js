@@ -68,9 +68,25 @@ export function createAmbience(button) {
       data[index] = tail[index] * (1 - blend) + data[index] * blend;
     }
 
-    function layer(high, lowpass, offset) {
+    // A separate bed of soft, irregular snaps keeps the fire distinct from surf.
+    // Generate it once; the loop needs no extra timers or audio worklets.
+    const fireBuffer = context.createBuffer(1, length, context.sampleRate);
+    const fireData = fireBuffer.getChannelData(0);
+    for (let index = 0; index < length; index += 1) fireData[index] = data[index] * .18;
+    for (let snap = 0; snap < 23; snap += 1) {
+      const start = Math.floor(chance(snap + 201) * (length - context.sampleRate * .08));
+      const duration = Math.floor(context.sampleRate * (.012 + chance(snap + 377) * .035));
+      const strength = .16 + chance(snap + 509) * .17;
+      for (let index = 0; index < duration; index += 1) {
+        const attack = Math.min(1, index / (context.sampleRate * .0015));
+        const envelope = attack * Math.exp(-index / duration * 5);
+        fireData[start + index] += (chance(index + snap * 9751) * 2 - 1) * strength * envelope;
+      }
+    }
+
+    function layer(high, lowpass, offset, texture = buffer) {
       const source = context.createBufferSource();
-      source.buffer = buffer;
+      source.buffer = texture;
       source.loop = true;
       source.playbackRate.value = 1 - offset * .013;
       const highpass = context.createBiquadFilter();
@@ -90,30 +106,37 @@ export function createAmbience(button) {
 
     layers = {
       sea: layer(65, 950, 0),
-      wind: layer(130, 650, 1.7),
+      wind: layer(220, 1700, 1.7),
       rain: layer(300, 2200, 3.2),
-      fire: layer(90, 850, 4.6),
+      fire: layer(180, 2350, 4.6, fireBuffer),
     };
   }
 
   function bird(world, slot) {
-    if (world.daylight < .65 || world.rain > .08 || world.wind > .72 || chance(slot + 73) > .16) return;
-    const oscillator = context.createOscillator();
-    const envelope = context.createGain();
+    if (world.daylight < .65 || world.rain > .08 || world.wind > .72 || chance(slot + 73) > .24) return;
     const start = context.currentTime + .08;
-    const frequency = 1700 + chance(slot + 91) * 500;
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, start);
-    oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.18, start + .10);
-    oscillator.frequency.exponentialRampToValueAtTime(frequency * .93, start + .27);
-    envelope.gain.setValueAtTime(0, start);
-    envelope.gain.linearRampToValueAtTime(.0035, start + .06);
-    envelope.gain.exponentialRampToValueAtTime(.00001, start + .30);
-    oscillator.connect(envelope).connect(master);
-    voices.add(oscillator);
-    oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); voices.delete(oscillator); };
-    oscillator.start(start);
-    oscillator.stop(start + .34);
+    const frequency = 1550 + chance(slot + 91) * 550;
+    const peak = .008 + chance(slot + 193) * .003;
+    const notes = chance(slot + 251) > .27 ? 2 : 1;
+    for (let note = 0; note < notes; note += 1) {
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      const when = start + note * (.20 + chance(slot + 337) * .10);
+      const pitch = frequency * (note ? .88 + chance(slot + 419) * .10 : 1);
+      const duration = .17 + chance(slot + note + 557) * .07;
+      oscillator.type = 'sine';
+      oscillator.frequency.setValueAtTime(pitch * .95, when);
+      oscillator.frequency.exponentialRampToValueAtTime(pitch * 1.12, when + .04);
+      oscillator.frequency.exponentialRampToValueAtTime(pitch * .90, when + duration);
+      envelope.gain.setValueAtTime(0, when);
+      envelope.gain.linearRampToValueAtTime(peak * (note ? .78 : 1), when + .025);
+      envelope.gain.exponentialRampToValueAtTime(.00001, when + duration);
+      oscillator.connect(envelope).connect(master);
+      voices.add(oscillator);
+      oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); voices.delete(oscillator); };
+      oscillator.start(when);
+      oscillator.stop(when + duration + .03);
+    }
   }
 
   function update() {
@@ -125,13 +148,13 @@ export function createAmbience(button) {
     const tide = clamp(world.tide ?? .5);
     const swell = .5 + .5 * Math.sin(seconds * TAU / 10.6 + Math.sin(seconds * .041) * .7);
     const gust = .5 + .5 * Math.sin(seconds * .19 + Math.sin(seconds * .037) * 2);
-    target(layers.sea.gain, .082 + wind * .045 + swell * (.037 + tide * .014), .8);
+    target(layers.sea.gain, .054 + wind * .030 + swell * (.026 + tide * .010), .8);
     target(layers.sea.frequency, 690 + wind * 440 + swell * 180);
-    target(layers.wind.gain, .009 + wind * (.025 + gust * .018));
-    target(layers.wind.frequency, 470 + wind * 700);
+    target(layers.wind.gain, .014 + wind * (.055 + gust * .032));
+    target(layers.wind.frequency, 1100 + wind * 850);
     target(layers.rain.gain, rain * .105);
-    target(layers.fire.gain, clamp(world.fire) * (.012 + gust * .006) * (1 - rain * .8));
-    const slot = Math.floor(seconds / 17);
+    target(layers.fire.gain, clamp(world.fire) * (.075 + gust * .026) * (1 - rain * .8));
+    const slot = Math.floor(seconds / 13);
     if (slot !== birdSlot) { birdSlot = slot; bird(world, slot); }
   }
 

@@ -16,61 +16,6 @@ function polygon(ctx, points, fill) {
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
 }
 
-/** The living waterline stays outside the clearing's permanent high ground. */
-export function drawTidalShore(ctx, terrain, world, time) {
-  const { points, groundAt, width } = terrain;
-  const exposure = 4 + (1 - world.tide) * 20;
-  const last = points.at(-1), previous = points.at(-2);
-  const slope = (last[1] - previous[1]) / (last[0] - previous[0]);
-  const coastAt = x => x <= last[0] ? groundAt(x) : last[1] + (x - last[0]) * slope;
-  const waterlineEnd = offset => last[0] + offset / slope;
-  const edgeAt = offset => points.map(([x, y], index) => index === points.length - 1
-    ? [waterlineEnd(offset), terrain.height] : [x, y - offset]);
-  const outer = edgeAt(exposure);
-  ctx.save();
-  polygon(ctx, [...points, ...outer.slice().reverse()], tone([11, 29, 34], [76, 101, 94], world));
-  // The last high-water mark remains glossy as the sea retreats.
-  const wetEdge = edgeAt(3);
-  polygon(ctx, [...points, ...wetEdge.slice().reverse()], tone([8, 23, 29], [57, 81, 77], world));
-
-  for (const [fraction, size, phase] of [[.247, 6.2, .2], [.325, 7.4, 1.7], [.388, 5.3, 3.9], [.454, 6.8, 5.1]]) {
-    const x = width * fraction, base = groundAt(x) - 3;
-    ctx.globalAlpha = .19 + (1 - world.tide) * .81;
-    ctx.fillStyle = 'rgba(3, 16, 20, .28)';
-    ctx.beginPath(); ctx.ellipse(x + 1, base + 1, size * 1.1, size * .25, 0, 0, TAU); ctx.fill();
-    polygon(ctx, [[x - size, base], [x - size * .6, base - size * .64],
-      [x + size * .25, base - size * .8], [x + size, base - size * .15], [x + size * .65, base + 1]],
-    tone([22, 42, 43], [103, 124, 114], world));
-    ctx.strokeStyle = `rgba(181, 213, 207, ${(.10 + world.daylight * .16 + world.moonlight * .18) * (.75 + Math.sin(time * .6 + phase) * .25)})`;
-    ctx.lineWidth = .8;
-    ctx.beginPath(); ctx.moveTo(x - size * .55, base - size * .62); ctx.lineTo(x + size * .2, base - size * .77); ctx.stroke();
-  }
-
-  // Broken wash lines travel along the shore; they never cross onto the cabin clearing.
-  const surf = .35 + world.wind * .65;
-  for (let ribbon = 0; ribbon < 2; ribbon += 1) {
-    const offset = exposure + ribbon * 4;
-    const coastEnd = waterlineEnd(offset);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = `rgba(181, 218, 211, ${(.055 + world.daylight * .12 + world.moonlight * .06) * surf * (ribbon ? .38 : 1)})`;
-    ctx.lineWidth = ribbon ? .65 : 1.1;
-    ctx.beginPath();
-    let connected = false;
-    for (let sample = 0; sample <= 96; sample += 1) {
-      const x = coastEnd * sample / 96;
-      const envelope = Math.sin(x * .031 - time * .33 + ribbon * 2.8)
-        + Math.sin(x * .013 + time * .19) * .45;
-      if (envelope < -.15) { connected = false; continue; }
-      const y = coastAt(x) - offset
-        + Math.sin(x * .025 - time * .64 + ribbon * 1.7) * surf * 1.5 * clamp((coastEnd - x) / 12);
-      if (connected) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-      connected = true;
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 /** Rain leaves small hollows reflective after the rain itself has moved on. */
 export function drawWetGround(ctx, terrain, world, time) {
   if (world.wetness < .015) return;
