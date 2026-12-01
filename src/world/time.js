@@ -4,6 +4,7 @@
 import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
+import { rainbowConditions } from './optics.js?v=reverie-1';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;
@@ -67,7 +68,7 @@ function weatherMemory(seconds, current) {
     approaching = Math.max(approaching, (weatherAt(seconds + ahead).rain - current.rain)
       * Math.exp(-ahead / 200));
   }
-  return { wetness: clamp(moisture / weight * 2.8), recentRain: recent,
+  return { wetness: clamp(moisture / weight * 2.8),
     arrival: smooth(.006, .10, approaching), peak: smooth(.015, .25, current.rain),
     clearing: smooth(.012, .10, recent - current.rain) * (1 - smooth(.025, .13, current.rain)),
     drip: clamp(droplets * 4) * (1 - smooth(.025, .13, current.rain)) };
@@ -82,15 +83,11 @@ export function projectSun(world, aspect = 1.44) {
 }
 
 export function projectEclipse(world, aspect) {
-  const [right, forward, up, focal] = world.solarView;
-  const horizontal = Math.max(.0001, Math.hypot(right, forward));
-  const [dx, dy] = world.eclipse.offset.map(value => value / .64);
-  const x = right + dx * forward / horizontal - dy * up * right / horizontal;
-  const y = up + dy * horizontal;
-  const z = forward - dx * right / horizontal - dy * up * forward / horizontal;
-  const depth = Math.max(.02, Math.abs(z));
-  return [.5 + focal * x / (depth * Math.max(.1, aspect)), SEA_LEVEL + focal * y / depth,
-    world.eclipse.radius / .64, world.eclipse.obscuration];
+  const sun = projectSun(world, aspect);
+  const scale = world.solarView[3] / .64;
+  return [sun[0] + world.eclipse.offset[0] * scale / Math.max(.1, aspect),
+    sun[1] + world.eclipse.offset[1] * scale,
+    world.eclipse.radius * scale, world.eclipse.obscuration];
 }
 
 export function sampleWorld(now = Date.now()) {
@@ -145,7 +142,8 @@ export function sampleWorld(now = Date.now()) {
   const north = Math.cos(latitude) * Math.sin(declination) - Math.sin(latitude) * Math.cos(declination) * Math.cos(hourAngle);
   const bearing = .15 * Math.sin(days * TAU / 13);
   const heading = 150 * Math.PI / 180 + bearing;
-  const solarView = [east * Math.cos(heading) - north * Math.sin(heading),
+  // Keep screen-east on the same side as the original coastal composition.
+  const solarView = [north * Math.sin(heading) - east * Math.cos(heading),
     east * Math.sin(heading) + north * Math.cos(heading), Math.sin(altitude), .34];
   const sun = projectSun({ solarView, altitude });
   // Select the night's schedule at noon, while its lamps are fully extinguished.
@@ -164,10 +162,6 @@ export function sampleWorld(now = Date.now()) {
   const nightCloud = smooth(-.28, -.20, altitude) * (1 - smooth(-.12, -.09, altitude))
     * smooth(.55, .82, character) * (1 - coverage * .8);
   const seaGlow = night * smooth(.58, .84, weatherSignal(seconds, 83917, EVOLUTION_SECONDS * 1.31)) * (1 - rain * .8);
-  // Distant showers may share a rainbow while this shore has already dried.
-  const recentRain = Math.max(rain, memory.recentRain, distantRain * .09);
-  const rainbow = smooth(.02, .10, altitude) * (1 - smooth(.45, .70, altitude))
-    * smooth(.003, .065, recentRain) * (1 - smooth(.50, .84, coverage)) * eclipse.light;
   const storm = smooth(.76, .92, coverage) * smooth(.76, .96, humidity);
   const stormSlot = Math.floor(seconds / 31);
   const flashAge = mod(seconds, 31) - 4 - random(stormSlot, 71913) * 21;
@@ -175,7 +169,7 @@ export function sampleWorld(now = Date.now()) {
   const skyPhase = mod(seconds * .018, TAU);
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
-  return {
+  const world = {
     seconds, phase, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
     moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
@@ -184,7 +178,7 @@ export function sampleWorld(now = Date.now()) {
     // Night identities change at noon, hidden by daylight, and survive midnight.
     celestial: celestialProfile(eclipse.obscuration > .001 ? Math.floor(eclipse.center + .3) : nightIndex),
     fire: (1 - smooth(-.14, .065, altitude)) * (1 - rain * .82),
-    rain, aurora, nightCloud, seaGlow, rainbow, lightning,
+    rain, aurora, nightCloud, seaGlow, rainbow: 0, lightning,
     wonder: [encounter.kind, wonderStrength, encounter.seed, encounter.progress],
     wonderPose: encounter.pose,
     skyFlow: [Math.sin(skyPhase), Math.cos(skyPhase)],
@@ -205,6 +199,10 @@ export function sampleWorld(now = Date.now()) {
     skyTint,
     weather: rain > .12 ? 'rain' : fog > .36 ? 'mist' : coverage > .72 ? 'overcast' : coverage > .32 ? 'cloudy' : 'clear',
   };
+  const bow = rainbowConditions(world, cloudAt);
+  world.rainbow = bow.strength;
+  world.rainbowOptics = bow.uniform;
+  return world;
 }
 
 // Match the small integer hash used by the shader so clouds also occlude stars.

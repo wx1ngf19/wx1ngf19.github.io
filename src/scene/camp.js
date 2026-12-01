@@ -1,10 +1,10 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-19';
-import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-19';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-20';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-20';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-1';
 import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-1';
-import { sampleWind } from '../world/time.js?v=reverie-19';
+import { sampleWind } from '../world/time.js?v=reverie-20';
 
 const TAU = Math.PI * 2;
 

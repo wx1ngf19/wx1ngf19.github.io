@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
 
 // Rain shafts can evaporate before reaching the sea; local fog can drift
 // beneath them while the rest of the coast stays clear. Eclipse and green-flash
@@ -8,31 +8,15 @@ export const weatherSource = `
 vec3 remoteRain(vec3 color, vec2 p, float aspect) {
   float strength = uClimate.x;
   if (strength < 0.001 || p.y < ${SEA_LEVEL} || p.y > ${SEA_LEVEL} + 0.32) return color;
-  float center = (uClimate.y - 0.5) * aspect;
-  float width = max(0.07, uClimate.z * aspect);
-  float distanceFromBank = (p.x - center) / width;
-  if (abs(distanceFromBank) > 1.65) return color;
-
-  // Integer advection multipliers preserve continuity when the 256-cell
-  // shared cloud coordinate wraps after many hours.
-  float drift = uCloudOffset.x + uCloudOffset.y * 0.04;
-  float gust = sin(uWind.z + p.y * 7.0) * uWind.w;
-  float slant = sin(uWind.x) * (0.035 + uWeather.z * 0.07);
-  float x = distanceFromBank + (p.y - ${SEA_LEVEL}) * slant / width;
-  float broad = noise(vec2(x * 3.1 + drift, 37.0));
+  // The bow and its rain shafts share the same advected screen of droplets.
+  vec4 bank = rainBankSample(p, aspect);
+  float x = bank.x;
+  if (abs(x) > 1.65) return color;
+  float broad = bank.y;
   float base = ${SEA_LEVEL} + 0.135 + broad * 0.065;
-  float underCloud = 1.0 - smoothstep(base - 0.020, base + 0.035, p.y);
   float sides = exp(-pow(abs(x) * 1.18, 3.0));
-  // Broken columns meet the cloud's shaded underside instead of emerging
-  // as a uniform translucent rectangle from a flat, unrelated ceiling.
-  float column = noise(vec2(x * 6.0 + drift, 19.0));
-  float fall = noise(vec2(x * 31.0 + drift * 2.0 + gust * 0.13,
-    p.y * 3.0 - uCloudOffset.y * 0.12));
-  float shafts = smoothstep(0.24, 0.76, column) * (0.63 + fall * 0.37);
-  float drying = smoothstep(0.36, 0.77, uWeather.w);
-  float virgaEnd = ${SEA_LEVEL} + (1.0 - drying) * (0.040 + broad * 0.036);
-  float foot = smoothstep(virgaEnd - 0.006, virgaEnd + 0.040, p.y);
-  float opacity = strength * sides * underCloud * shafts * foot;
+  float column = bank.z;
+  float opacity = strength * bank.w;
   opacity *= 0.35 + 0.35 * smoothstep(${SEA_LEVEL} + 0.015, base, p.y);
   vec3 rainColor = mix(vec3(0.031, 0.050, 0.070), vec3(0.40, 0.51, 0.57), uWorld.x);
   rainColor += vec3(0.14, 0.063, 0.029) * uWorld.z;
@@ -78,16 +62,11 @@ vec3 localWeather(vec3 color, vec2 p, float aspect, float h) {
 
 vec3 greenFlash(vec2 p, float aspect) {
   if (uEvents.x < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
-  vec3 source = solarDirection();
-  vec3 upper = normalize(vec3(-source.x * source.y, 1.0 - square(source.y), -source.z * source.y));
-  vec3 sideways = normalize(vec3(source.z, 0.0, -source.x));
-  vec3 rimDirection = normalize(source + upper * 0.015);
-  vec2 rim = vec2(rimDirection.x, rimDirection.y) * uSolarView.w / max(0.001, rimDirection.z);
-  rim.y += ${SEA_LEVEL};
+  vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
+  vec2 rim = sun + vec2(0.0, 0.015 * uSolarView.w);
   float visible = directSourceVisibility(rim);
   visible *= smoothstep(${SEA_LEVEL} - 0.001, ${SEA_LEVEL} + 0.0015, rim.y);
-  vec3 relative = viewRay(p) - rimDirection;
-  vec2 q = vec2(dot(relative, sideways), dot(relative, upper)) * 0.64;
+  vec2 q = (p - rim) * 0.64 / uSolarView.w;
   float core = exp(-square(q.x / 0.0055) - square(q.y / 0.00085));
   float scatter = exp(-square(q.x / 0.008) - square(q.y / 0.0021));
   float clearAir = (1.0 - uWeather.x * 0.75) * (1.0 - uWeather.y);
@@ -98,21 +77,16 @@ vec3 greenFlash(vec2 p, float aspect) {
 float eclipseDiskMask(vec2 p, float aspect) {
   if (uEclipse.w <= 0.0 || uEclipse.z <= 0.0 || uSolarView.y <= 0.0) return 0.0;
   vec2 moon = vec2((uEclipse.x - 0.5) * aspect, uEclipse.y);
-  float cosine = dot(viewRay(p), viewRay(moon));
-  float edge = max(0.00032, 0.55 / uResolution.y / uSolarView.w);
-  return smoothstep(cos(uEclipse.z + edge), cos(uEclipse.z - edge), cosine)
+  float edge = max(0.00030, 0.55 / uResolution.y);
+  return (1.0 - smoothstep(uEclipse.z - edge, uEclipse.z + edge, length(p - moon)))
     * smoothstep(0.0, 0.002, uEclipse.w) * solarFront();
 }
 
 vec3 eclipseCorona(vec2 p, float aspect) {
   if (uEvents.z < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
-  vec3 source = solarDirection();
-  vec3 sideways = normalize(vec3(source.z, 0.0, -source.x));
-  vec3 upper = cross(source, sideways);
-  vec3 ray = viewRay(p);
-  vec2 q = vec2(dot(ray, sideways), dot(ray, upper));
-  float r = acos(clamp(dot(ray, source), -1.0, 1.0)) * 0.64;
+  vec2 q = (p - sun) * 0.64 / uSolarView.w;
+  float r = length(q);
   if (r < 0.0100 || r > 0.090) return vec3(0.0);
   float angle = atan(q.y, q.x);
   // The corona is an uneven envelope of streamers, never a hard circular halo.

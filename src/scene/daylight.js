@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
 
 // Layered cloud motion and restrained optical effects, informed by:
 // https://www.weather.gov.sg/learn-optical-effects/
@@ -105,6 +105,33 @@ vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
   return light * uWorld.x * clearAir * solarFront();
 }
 
+// Both the visible rain shafts and the bow sample this exact finite screen of
+// airborne drops: wind shear, irregular cloud base, columns and virga foot.
+// Keeping one field prevents a rainbow from extending into the dry sky above
+// a shower, below evaporated virga, or sideways beyond its trailing edge.
+vec4 rainBankSample(vec2 p, float aspect) {
+  if (p.y < ${SEA_LEVEL} || p.y > ${SEA_LEVEL} + 0.32) return vec4(0.0);
+  float center = (uClimate.y - 0.5) * aspect;
+  float width = max(0.07, uClimate.z * aspect);
+  float slant = sin(uWind.x) * (0.035 + uWeather.z * 0.07);
+  float x = (p.x - center + (p.y - ${SEA_LEVEL}) * slant) / width;
+  if (abs(x) > 1.65) return vec4(x, 0.0, 0.0, 0.0);
+  float drift = uCloudOffset.x + uCloudOffset.y * 0.04;
+  float broad = noise(vec2(x * 3.1 + drift, 37.0));
+  float base = ${SEA_LEVEL} + 0.135 + broad * 0.065;
+  float underCloud = 1.0 - smoothstep(base - 0.020, base + 0.035, p.y);
+  float sides = exp(-pow(abs(x) * 1.18, 3.0));
+  float column = noise(vec2(x * 6.0 + drift, 19.0));
+  float gust = sin(uWind.z + p.y * 7.0) * uWind.w;
+  float fall = noise(vec2(x * 31.0 + drift * 2.0 + gust * 0.13,
+    p.y * 3.0 - uCloudOffset.y * 0.12));
+  float shafts = smoothstep(0.24, 0.76, column) * (0.63 + fall * 0.37);
+  float drying = smoothstep(0.36, 0.77, uWeather.w);
+  float virgaEnd = ${SEA_LEVEL} + (1.0 - drying) * (0.040 + broad * 0.036);
+  float foot = smoothstep(virgaEnd - 0.006, virgaEnd + 0.040, p.y);
+  return vec4(x, broad, column, sides * underCloud * shafts * foot);
+}
+
 // A primary rainbow is a 40–42 degree cone around the antisolar direction.
 // Water is necessary now; a wet roof alone is not a screen of airborne drops.
 // https://www.weather.gov/fgz/Rainbow
@@ -116,33 +143,31 @@ vec3 primaryRainbow(vec2 p, float aspect) {
   // Cheap cone rejection precedes all rain-texture work. Red lies outside;
   // broad, overlapping responses suggest a continuous spectrum, not hard bands.
   if (cosine < 0.57 || cosine > 0.800) return vec3(0.0);
-  float behind = smoothstep(0.0, 0.11, -uSolarView.y);
-  float clearSun = (1.0 - smoothstep(0.52, 0.87, uWeather.x)) * (1.0 - uWeather.y * 0.88);
-  clearSun *= 1.0 - uEclipse.w;
-  float localDrops = smoothstep(0.004, 0.16, uSkyFlow.x);
-  float bankCenter = (uClimate.y - 0.5) * aspect;
-  float bankWidth = max(0.07, uClimate.z * aspect);
-  float bankX = (p.x - bankCenter) / bankWidth;
-  float broad = noise(vec2(bankX * 3.1 + uCloudOffset.x + uCloudOffset.y * 0.04, 37.0));
-  float rainCeiling = ${SEA_LEVEL} + 0.135 + broad * 0.065;
-  float bankDrops = uClimate.x * exp(-pow(abs(bankX) * 1.18, 3.0));
-  bankDrops *= 1.0 - smoothstep(rainCeiling - 0.020, rainCeiling + 0.035, p.y);
+  vec4 bank = rainBankSample(p, aspect);
+  float bankDrops = uRainbow.z * bank.w;
   // Local rain spans the view; a distant shower supplies only its own low,
   // incomplete arc. No full bow materialises above an isolated rain bank.
-  float droplets = max(localDrops * 0.76, bankDrops);
-  float altitude = smoothstep(0.012, 0.08, uSun.z) * (1.0 - smoothstep(0.62, 0.7331, uSun.z));
+  float droplets = max(uRainbow.y * 0.76, bankDrops);
+  if (droplets < 0.001) return vec3(0.0);
   vec3 primaryDelta = (vec3(cosine) - cos(vec3(0.73304, 0.71558, 0.69813))) / vec3(0.0057, 0.0060, 0.0063);
   vec3 primary = exp(-primaryDelta * primaryDelta);
-  float light = uPhenomena.w * droplets * clearSun * behind * altitude * uWorld.x;
+  // The CPU has already tested a finite solar aperture in the same moving
+  // cloud field behind the camera. Rain in front is not sufficient on its own.
+  float light = uPhenomena.w * droplets * uWorld.x;
   vec3 color = primary * vec3(0.95, 0.82, 0.90) * 0.25;
   // A second reflection is much weaker and has reversed colour order.
   // It is allowed only in a substantial shower, never on top of an ice halo.
-  if (droplets > 0.50 && uStory.z > 0.12) {
+  if (droplets > 0.50 && uRainbow.x > 0.40) {
     vec3 secondaryDelta = (vec3(cosine) - cos(vec3(0.87266, 0.90757, 0.94248))) / vec3(0.010, 0.011, 0.012);
     vec3 secondary = exp(-secondaryDelta * secondaryDelta);
-    color += secondary * 0.045;
+    color += secondary * 0.045 * smoothstep(0.40, 0.80, uRainbow.x);
   }
-  return color * light;
+  // The longer sunward optical path at sunset preferentially removes blue.
+  // Dense fog attenuates this saturated rain bow; mist is not substituted for
+  // the larger drops that would be needed to retain distinct spectral bands.
+  vec3 spectrum = exp(-vec3(0.04, 0.13, 0.30) * 0.25
+    / max(0.10, sin(uSun.z) + 0.06));
+  return color * spectrum * light * (0.75 + uRainbow.w * 0.25);
 }
 vec3 lunarHalo(vec2 p, vec2 moon) {
   if (uWorld.y < 0.01 || uMoon.w < 0.04) return vec3(0.0);

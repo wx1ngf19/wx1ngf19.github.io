@@ -1,8 +1,8 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
-import { atmosphereSource } from './atmosphere.js?v=reverie-19';
-import { daylightSource } from './daylight.js?v=reverie-19';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
+import { atmosphereSource } from './atmosphere.js?v=reverie-20';
+import { daylightSource } from './daylight.js?v=reverie-20';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-2';
+import { weatherSource } from './weather.js?v=reverie-3';
 import { oceanSource } from './ocean.js?v=reverie-2';
 
 export const fragmentSource = `
@@ -16,7 +16,7 @@ uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
-uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory;
+uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
 uniform vec4 uSolarView;
 
 float hash(vec2 p) {
@@ -170,18 +170,22 @@ vec3 sky(vec2 p, float aspect) {
   // The solar disc itself uses its constant angular radius below.
   float sunAngleCosine = solarCosine(p);
   float sunDistance = sqrt(max(0.0, 2.0 - 2.0 * sunAngleCosine)) * 0.64;
+  float discDistance = length(p - sun);
+  float localSolarDistance = discDistance * 0.64 / uSolarView.w;
   float sunVisible = smoothstep(-0.11, 0.01, uSun.z) * solarFront();
   // Broad scattered dawn light survives behind a ridge; its direct halo does not.
   float directHalo = 0.0;
-  if (sunVisible > 0.001 && sunDistance < 0.16) {
-    directHalo = exp(-sunDistance * 45.0) * 0.38 * directSourceVisibility(sun);
-    directHalo *= 1.0 - smoothstep(0.12, 0.16, sunDistance);
+  if (sunVisible > 0.001 && localSolarDistance < 0.16) {
+    directHalo = exp(-localSolarDistance * 45.0) * 0.38 * directSourceVisibility(sun);
+    directHalo *= 1.0 - smoothstep(0.12, 0.16, localSolarDistance);
   }
   color += tint * (exp(-sunDistance * 9.0) * 0.17 + directHalo) * sunVisible * (1.0 - uEclipse.w);
   color += eclipseCorona(p, aspect);
-  float sunRadius = 0.0171875;
-  float solarEdge = max(0.00032, 0.55 / uResolution.y / uSolarView.w);
-  float solarDisk = smoothstep(cos(sunRadius + solarEdge), cos(sunRadius - solarEdge), sunAngleCosine) * sunVisible;
+  // A circular billboard avoids the peripheral stretching of the wide lens.
+  // Angular directions still govern illumination, halos and the rainbow cone.
+  float sunRadius = 0.0171875 * uSolarView.w;
+  float solarEdge = max(0.00030, 0.55 / uResolution.y);
+  float solarDisk = (1.0 - smoothstep(sunRadius - solarEdge, sunRadius + solarEdge, discDistance)) * sunVisible;
   color = mix(color, tint * 1.1, solarDisk * (1.0 - eclipseDiskMask(p, aspect)));
   color += greenFlash(p, aspect);
 

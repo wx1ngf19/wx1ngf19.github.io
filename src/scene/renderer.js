@@ -1,9 +1,9 @@
-import { drawCamp } from './camp.js?v=reverie-19';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-19';
-import { drawRain } from './atmosphere.js?v=reverie-19';
-import { fragmentSource } from './sky.js?v=reverie-19';
+import { drawCamp } from './camp.js?v=reverie-20';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-20';
+import { drawRain } from './atmosphere.js?v=reverie-20';
+import { fragmentSource } from './sky.js?v=reverie-20';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-19';
+import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-20';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
 import { createConstellation } from './constellation.js?v=reverie-1';
 import { shoreGeometry } from './geometry/shore.js?v=reverie-8';
@@ -60,7 +60,7 @@ function makeRenderer(canvas) {
   const position = gl.getAttribLocation(program, 'aPosition');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uSolarView', 'uStory', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uSolarView', 'uStory', 'uRainbow', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
@@ -125,6 +125,7 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uSolarView, ...world.solarView);
       const story = world.weatherStory;
       gl.uniform4f(uniforms.uStory, story.arrival, story.peak, story.clearing, story.drip);
+      gl.uniform4f(uniforms.uRainbow, ...world.rainbowOptics);
       gl.uniform4f(uniforms.uWind, ...world.gust);
       gl.uniform4f(uniforms.uClimate, ...world.climate);
       gl.uniform4f(uniforms.uEvents, ...world.events);
