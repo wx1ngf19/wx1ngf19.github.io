@@ -9,8 +9,11 @@ export function groundLights(world, fire, flicker = 1) {
     if (!Number.isFinite(altitude) || altitude <= 0 || strength < .001) return;
     const horizontal = clamp((position - .5) * 1.8, -.95, .95);
     const length = 1 / Math.max(.18, Math.tan(altitude));
-    lights.push({ kind, position, length, dx: -horizontal * length,
-      dy: Math.sqrt(1 - horizontal * horizontal) * .23 * length,
+    const direction = kind === 'sun' ? world.solarView : null;
+    const span = direction ? Math.max(.001, Math.hypot(direction[0], direction[1])) : 1;
+    lights.push({ kind, position, length, directional: Boolean(direction),
+      dx: direction ? -direction[0] / span * length : -horizontal * length,
+      dy: direction ? direction[1] / span * .23 * length : Math.sqrt(1 - horizontal * horizontal) * .23 * length,
       alpha: strength * clear * fade(.01, .16, altitude) });
   }
   const solarDisc = 1 - clamp(world.eclipse?.obscuration ?? 0);
@@ -24,7 +27,7 @@ export function groundLights(world, fire, flicker = 1) {
 }
 
 export function lightAt(light, x, width) {
-  if (light.kind === 'fire') return light;
+  if (light.kind === 'fire' || light.directional) return light;
   const horizontal = clamp((x / width - light.position) * 1.8, -.95, .95);
   return { ...light, dx: horizontal * light.length,
     dy: Math.sqrt(1 - horizontal * horizontal) * .23 * light.length };

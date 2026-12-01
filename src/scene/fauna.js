@@ -1,5 +1,6 @@
-import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-18';
+import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-19';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
+import { voyageAt } from '../world/voyage.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 const mod = (x, n) => ((x % n) + n) % n;
@@ -26,18 +27,18 @@ export function flockAt(seconds) {
 }
 
 export function coastalVisitAt(seconds, kind = 'birds') {
-  const ship = kind === 'ship';
-  const period = ship ? 383 : 163;
+  if (kind === 'ship') { const voyage = voyageAt(seconds); return { ...voyage, visit: voyage.episode, count: 1 }; }
+  const period = 163;
   const visit = Math.floor(seconds / period);
-  const elapsed = mod(seconds, period) - (ship ? 18 : 12) - seeded(visit, ship ? 47119 : 79103) * (ship ? 60 : 35);
-  const duration = ship ? 150 + seeded(visit, 12617) * 95 : 28 + seeded(visit, 91621) * 14;
+  const elapsed = mod(seconds, period) - 12 - seeded(visit, 79103) * 35;
+  const duration = 28 + seeded(visit, 91621) * 14;
   return {
     visit,
     progress: elapsed / duration,
-    active: seeded(visit, ship ? 28711 : 41399) > (ship ? .66 : .34) && elapsed >= 0 && elapsed < duration,
-    count: ship ? 1 : 1 + Math.floor(seeded(visit, 54731) * 3),
-    direction: seeded(visit, ship ? 37139 : 53411) > .5 ? 1 : -1,
-    depth: seeded(visit, ship ? 95401 : 64997),
+    active: seeded(visit, 41399) > .34 && elapsed >= 0 && elapsed < duration,
+    count: 1 + Math.floor(seeded(visit, 54731) * 3),
+    direction: seeded(visit, 53411) > .5 ? 1 : -1,
+    depth: seeded(visit, 64997),
   };
 }
 
@@ -49,15 +50,16 @@ function birdWings(ctx, x, y, span, flap) {
   ctx.stroke();
 }
 
-function drawFlock(ctx, width, height, world, motion, visibility) {
+function drawFlock(ctx, width, height, world, motion, visibility, departure) {
   const flock = flockAt(world.seconds);
   if (!flock.active) return;
   const t = flock.progress;
   const fade = smooth(0, .08, t) * (1 - smooth(.92, 1, t));
-  const leadX = (flock.direction > 0 ? -.12 + t * 1.24 : 1.12 - t * 1.24) * width;
-  const leadY = (flock.altitude - Math.sin(t * Math.PI) * .055) * height;
+  const flight = t * 1.24 + departure * .19;
+  const leadX = (flock.direction > 0 ? -.12 + flight : 1.12 - flight) * width;
+  const leadY = (flock.altitude - Math.sin(t * Math.PI) * .055 - departure * .028) * height;
   const span = Math.max(2.1, Math.min(5.6, height * .006)) * flock.scale;
-  const spacing = Math.max(span * 3.8, width * .014);
+  const spacing = Math.max(span * 3.8, width * .014) * (1 - departure * .34);
   ctx.save();
   ctx.strokeStyle = `rgba(22, 43, 48, ${fade * visibility * (1 - world.fog * .78) * .72})`;
   ctx.lineWidth = Math.max(.75, span * .18);
@@ -67,8 +69,8 @@ function drawFlock(ctx, width, height, world, motion, visibility) {
     const side = bird % 2 ? -1 : 1;
     const x = leadX - rank * spacing * flock.direction;
     const y = leadY + rank * spacing * .34 * side + Math.sin(world.seconds * .8 + bird) * span * .3;
-    const flap = Math.sin(world.seconds * (5.8 + flock.scale) + bird * .91);
-    const glide = smooth(-.2, .7, Math.sin(world.seconds * .27 + bird * .61));
+    const flap = Math.sin(world.seconds * (5.8 + flock.scale + departure) + bird * .91);
+    const glide = smooth(-.2, .7, Math.sin(world.seconds * .27 + bird * .61)) * (1 - departure * .65);
     const wing = (flap * (1 - glide * .75) * .62 - .13) * span * Math.max(.2, motion);
     birdWings(ctx, x, y, span, wing);
   }
@@ -106,35 +108,67 @@ function drawSkimmers(ctx, width, height, world, motion, visibility) {
 }
 
 function drawShip(ctx, width, height, world) {
-  const visibility = world.night * (1 - smooth(.2, .65, world.fog)) * (1 - world.rain * .8);
-  if (visibility < .015) return;
-  const visit = coastalVisitAt(world.seconds, 'ship');
-  if (!visit.active) return;
-  const t = visit.progress;
-  const fade = smooth(0, .14, t) * (1 - smooth(.86, 1, t)) * visibility;
-  const x = (visit.direction > 0 ? .40 + t * .68 : 1.08 - t * .68) * width;
-  const y = height * (1 - SEA_LEVEL + .005 + visit.depth * .007);
-  const scale = Math.max(.55, Math.min(1, width / 1250));
+  const visit = voyageAt(world.seconds);
+  if (!visit.active || visit.fade < .001) return;
+  const fog = world.fog ?? 0, rain = world.rain ?? 0;
+  const distance = 1 - visit.approach;
+  const air = Math.exp(-fog * (2.1 + distance * 5.0)) * (1 - rain * .87);
+  const fade = visit.fade * air;
+  if (fade < .004) return;
+  const x = visit.x * width;
+  const y = height * (1 - SEA_LEVEL + visit.depth);
+  const scale = Math.max(.35, Math.min(1.1, width / 1250)) * (.64 + visit.approach * 1.35);
+  const wind = sampleWind(world, visit.x, 1 - SEA_LEVEL + visit.depth);
+  const bob = Math.sin(world.seconds * .47 + visit.phase) * .12 * scale * wind;
+  const roll = Math.sin(world.seconds * .36 + visit.phase) * .035 * wind;
+  const night = world.night ?? 0;
+  const daylight = world.daylight ?? 0;
+  // The same hull travels by day and night. Its mast is a distant silhouette;
+  // the lantern and its broken reflection only become legible after dusk.
+  const hullAlpha = fade * (.12 + daylight * .42 + (world.moonlight ?? 0) * .12);
+  const windX = Math.cos(world.gust?.[0] ?? 0) * wind;
+  const apparentWind = windX - visit.direction * .42;
+  const tack = apparentWind / Math.sqrt(apparentWind * apparentWind + .10);
+  const sailAlpha = fade * daylight * .29;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.rotate(roll);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = `rgba(29, 51, 54, ${hullAlpha})`;
+  ctx.beginPath();
+  ctx.moveTo(-3.9, -.65); ctx.lineTo(4.1, -.65);
+  ctx.lineTo(2.8, .75); ctx.lineTo(-2.5, .75); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = `rgba(41, 61, 63, ${hullAlpha * .85})`;
+  ctx.lineWidth = .55;
+  ctx.beginPath(); ctx.moveTo(-.25, -.65); ctx.lineTo(-.25, -6.3); ctx.stroke();
+  ctx.fillStyle = `rgba(203, 208, 185, ${sailAlpha})`;
+  ctx.beginPath(); ctx.moveTo(-.25, -6.0);
+  ctx.quadraticCurveTo(tack * 3.0, -3.75, tack * 3.4, -1.3);
+  ctx.lineTo(-.25, -1.3); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const lantern = fade * smooth(.08, .72, night);
   const shimmer = .82 + Math.sin(world.seconds * .73) * .11 + Math.sin(world.seconds * 1.71) * .07;
   ctx.save();
-  const glow = ctx.createRadialGradient(x, y, 0, x, y, 3.5 * scale);
-  glow.addColorStop(0, `rgba(234, 206, 152, ${fade * .25})`);
+  const lightX = x - visit.direction * .85 * scale;
+  const lightY = y + bob - 1.35 * scale;
+  const glow = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, 3.0 * scale);
+  glow.addColorStop(0, `rgba(234, 206, 152, ${lantern * .20})`);
   glow.addColorStop(1, 'rgba(234, 206, 152, 0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(x - 4 * scale, y - 4 * scale, 8 * scale, 8 * scale);
-  ctx.fillStyle = `rgba(245, 218, 163, ${fade * .72 * shimmer})`;
-  ctx.beginPath(); ctx.ellipse(x, y, .9 * scale, .6 * scale, 0, 0, TAU); ctx.fill();
-  ctx.strokeStyle = `rgba(217, 191, 137, ${fade * .17 * shimmer})`;
+  ctx.fillRect(lightX - 3 * scale, lightY - 3 * scale, 6 * scale, 6 * scale);
+  ctx.fillStyle = `rgba(245, 218, 163, ${lantern * .60 * shimmer})`;
+  ctx.beginPath(); ctx.ellipse(lightX, lightY, .65 * scale, .46 * scale, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = `rgba(217, 191, 137, ${lantern * .13 * shimmer})`;
   ctx.lineWidth = .6 * scale;
   ctx.beginPath();
-  ctx.moveTo(x - scale * .65, y + scale * 2.2);
-  ctx.lineTo(x + scale * .8, y + scale * 2.2);
-  ctx.moveTo(x - scale * .4, y + scale * 3.7);
-  ctx.lineTo(x + scale * .5, y + scale * 3.7);
+  ctx.moveTo(lightX - scale * .65, y + scale * 2.2);
+  ctx.lineTo(lightX + scale * .8, y + scale * 2.2);
+  ctx.moveTo(lightX - scale * .4, y + scale * 3.7);
+  ctx.lineTo(lightX + scale * .5, y + scale * 3.7);
   ctx.stroke();
   // Only luminous-water nights reveal the small disturbed wake. Broken glints
   // decay behind the moving ship and remain below the horizon, under the land.
-  const wake = Math.max(0, (world.seaGlow ?? 0) - .10) * fade;
+  const wake = Math.max(0, (world.seaGlow ?? 0) - .10) * fade * night;
   if (wake > .005) for (let part = 0; part < 5; part += 1) {
     const back = (2.5 + part * 3.1) * scale * visit.direction;
     const ripple = Math.sin(world.seconds * .63 + part * .9) * .38 * scale;
@@ -145,6 +179,16 @@ function drawShip(ctx, width, height, world) {
     ctx.lineTo(x - back + scale * .9, y + scale * (1.1 + part * .12) - ripple * .4);
     ctx.stroke();
   }
+  // Short daylit wake stays attached to the stern and never grows into a stripe.
+  if (daylight > .1 && visit.approach > .25) {
+    ctx.strokeStyle = `rgba(172, 200, 194, ${fade * daylight * .12})`;
+    ctx.lineWidth = .55 * scale;
+    for (let part = 0; part < 3; part += 1) {
+      const back = (4.7 + part * 2.6) * scale * visit.direction;
+      ctx.beginPath(); ctx.moveTo(x - back, y + (.5 + part * .15) * scale);
+      ctx.lineTo(x - back - visit.direction * 1.6 * scale, y + (.7 + part * .22) * scale); ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 
@@ -152,11 +196,16 @@ function drawShip(ctx, width, height, world) {
 export function drawBirds(ctx, width, height, world, motion) {
   if (!ctx || width <= 0 || height <= 0) return;
   const warmth = world.warmth ?? (.5 - .5 * Math.cos((world.season ?? .5) * TAU));
+  const story = world.weatherStory;
+  const arrival = story?.arrival ?? smooth(.50, .90, world.wind ?? 0) * smooth(.55, .86, world.coverage ?? 0);
+  const peak = story?.peak ?? smooth(.06, .30, world.rain ?? 0);
+  const departure = Math.min(1, arrival + peak * .65);
   const visibility = smooth(.12, .42, world.daylight) * (1 - smooth(.06, .24, world.rain))
-    * (.72 + warmth * .28);
+    * (.72 + warmth * .28) * (1 - arrival * .62) * (1 - smooth(.10, .70, peak))
+    * (1 + (story?.clearing ?? 0) * .08);
   if (visibility >= .001) {
-    drawFlock(ctx, width, height, world, motion, visibility);
-    drawSkimmers(ctx, width, height, world, motion, visibility * (1 - world.fog * .8));
+    drawFlock(ctx, width, height, world, motion, visibility, departure);
+    drawSkimmers(ctx, width, height, world, motion, visibility * (1 - world.fog * .8) * (1 - departure * .65));
   }
   drawShip(ctx, width, height, world);
 }

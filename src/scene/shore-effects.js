@@ -80,7 +80,8 @@ export function drawWetRoof(ctx, roof, world, time) {
   const wetness = world.wetness ?? 0;
   const dew = (world.dew ?? 0) * (1 - wetness * .6);
   const frost = world.frost ?? 0;
-  if (wetness < .025 && dew < .025 && frost < .025) return;
+  const residual = clamp(world.weatherStory?.drip ?? 0);
+  if (wetness < .025 && dew < .025 && frost < .025 && residual < .025) return;
   ctx.save();
   ctx.globalAlpha = wetness;
   polygon(ctx, roof.roofSilhouette, 'rgba(5, 22, 29, .15)');
@@ -99,18 +100,21 @@ export function drawWetRoof(ctx, roof, world, time) {
     }
     ctx.restore();
   }
-  const strength = clamp((wetness - .20) * 1.25) * (.35 + world.rain * .65);
-  if (strength > .015) for (let index = 0; index < 2; index += 1) {
-    const point = index ? roof.roofRight[2] : roof.roofLeft[0];
+  const strength = Math.max(clamp((wetness - .20) * 1.25) * (.35 + world.rain * .65),
+    residual * (.25 + wetness * .75));
+  ctx.globalAlpha = 1;
+  if (strength > .015) for (let index = 0; index < 3; index += 1) {
+    const point = index === 0 ? roof.roofLeft[0] : index === 1 ? roof.roofRight[2]
+      : blend(roof.roofRight[3], roof.roofRight[2], .58);
     const cycle = 9.3 + index * 4.7;
     const phase = ((time + index * 4.1) % cycle + cycle) % cycle;
     if (phase > .7) continue;
     const fall = phase / .7;
-    const ground = index ? -6.76 : 5;
+    const ground = index ? 5 - (point[0] - 18) * 11.76 / 31 : 5;
     const y = point[1] + 1 + fall * fall * Math.max(8, ground - point[1] - 1);
     ctx.strokeStyle = `rgba(182, 216, 214, ${strength * (.15 + world.daylight * .34 + world.moonlight * .25) * (1 - fall)})`;
     ctx.lineWidth = .48;
-    ctx.beginPath(); ctx.moveTo(point[0] + index * .7, y); ctx.lineTo(point[0] + index * .7, Math.min(ground, y + .9 + fall * 1.3)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(point[0] + Math.min(index, 1) * .7, y); ctx.lineTo(point[0] + Math.min(index, 1) * .7, Math.min(ground, y + .9 + fall * 1.3)); ctx.stroke();
   }
   // A few exposed patches frost over during cold, damp dawns. The flecks sit
   // inside each roof plane and melt continuously with the shared world clock.

@@ -1,5 +1,3 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
-
 // NOAA describes arcs, folded ray curtains and diffuse pulsating patches:
 // https://www.swpc.noaa.gov/phenomena/aurora
 // Oxygen supplies green/red light; nitrogen supplies blue/purple fringes:
@@ -107,17 +105,6 @@ vec3 atmosphericLight(vec2 p) {
   return color;
 }
 
-vec3 rainbowLight(vec2 p, float aspect) {
-  vec2 center = vec2((0.5 - uSun.x) * aspect, ${SEA_LEVEL} - sin(uSun.z) * 0.27);
-  float radius = length(p - center);
-  // Red lies on the outer edge of a primary bow; violet lies inside.
-  vec3 spectrum = vec3(
-    exp(-square((radius - 0.38) / 0.008)),
-    exp(-square((radius - 0.37) / 0.008)),
-    exp(-square((radius - 0.36) / 0.008))
-  );
-  return spectrum * uPhenomena.w * 0.16;
-}
 `;
 
 const rainSeeds = Array.from({ length: 72 }, (_, index) => ({

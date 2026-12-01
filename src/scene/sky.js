@@ -1,9 +1,9 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
-import { atmosphereSource } from './atmosphere.js?v=reverie-18';
-import { daylightSource } from './daylight.js?v=reverie-18';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
+import { atmosphereSource } from './atmosphere.js?v=reverie-19';
+import { daylightSource } from './daylight.js?v=reverie-19';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-1';
-import { oceanSource } from './ocean.js?v=reverie-1';
+import { weatherSource } from './weather.js?v=reverie-2';
+import { oceanSource } from './ocean.js?v=reverie-2';
 
 export const fragmentSource = `
 precision highp float;
@@ -16,7 +16,8 @@ uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
-uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason;
+uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory;
+uniform vec4 uSolarView;
 
 float hash(vec2 p) {
   vec2 cell = mod(p, 256.0);
@@ -140,11 +141,19 @@ vec3 sky(vec2 p, float aspect) {
   vec3 nightSky = mix(vec3(0.014, 0.032, 0.050), vec3(0.004, 0.010, 0.024), pow(h, 0.6));
   // Scattered moonlight raises the whole sky's floor and hides diffuse stars.
   nightSky += vec3(0.026, 0.041, 0.054) * uMoonlight * (0.55 + h * 0.45);
-  vec3 daySky = mix(vec3(0.66, 0.79, 0.84), vec3(0.075, 0.32, 0.59), pow(h, 0.48));
+  // The long atmospheric path near the sea whitens the blue; cleaner air
+  // after a shower deepens the upper sky without painting an extra horizon bar.
+  float haze = clamp(uWeather.w * 0.42 + uWeather.y * 0.45 - uStory.z * 0.17, 0.0, 1.0);
+  vec3 horizonBlue = mix(vec3(0.62, 0.78, 0.85), vec3(0.76, 0.81, 0.82), haze);
+  vec3 zenithBlue = mix(vec3(0.055, 0.28, 0.56), vec3(0.19, 0.38, 0.59), haze);
+  zenithBlue += vec3(-0.008, 0.007, 0.021) * uStory.z;
+  vec3 daySky = mix(horizonBlue, zenithBlue, pow(h, 0.43 + haze * 0.14));
+  float broadAureole = exp(-(1.0 - solarCosine(p)) * 7.0) * (1.0 - uWeather.x * 0.70);
+  daySky += vec3(0.070, 0.055, 0.028) * broadAureole * (0.55 + haze * 0.45);
   daySky += (uSeason.x - 0.5) * vec3(0.025, 0.012, -0.012) * (1.0 - h);
   vec3 color = mix(nightSky, daySky, day);
   float sunset = dusk * exp(-h * 3.1);
-  float towardSun = exp(-square((p.x - sun.x) * 1.3));
+  float towardSun = exp(-(1.0 - solarCosine(p)) * 4.2);
   color = mix(color, vec3(0.52, 0.32, 0.38), dusk * square(h * (1.0 - h) * 4.0) * 0.28);
   color += vec3(0.78, 0.30, 0.12) * sunset * (0.25 + towardSun * 0.75);
 
@@ -157,8 +166,11 @@ vec3 sky(vec2 p, float aspect) {
 
   color += atmosphericLight(p);
 
-  float sunDistance = length(p - sun);
-  float sunVisible = smoothstep(-0.11, 0.01, uSun.z);
+  // Chord distance is a smooth angular metric shared by glare and cloud light.
+  // The solar disc itself uses its constant angular radius below.
+  float sunAngleCosine = solarCosine(p);
+  float sunDistance = sqrt(max(0.0, 2.0 - 2.0 * sunAngleCosine)) * 0.64;
+  float sunVisible = smoothstep(-0.11, 0.01, uSun.z) * solarFront();
   // Broad scattered dawn light survives behind a ridge; its direct halo does not.
   float directHalo = 0.0;
   if (sunVisible > 0.001 && sunDistance < 0.16) {
@@ -167,7 +179,9 @@ vec3 sky(vec2 p, float aspect) {
   }
   color += tint * (exp(-sunDistance * 9.0) * 0.17 + directHalo) * sunVisible * (1.0 - uEclipse.w);
   color += eclipseCorona(p, aspect);
-  float solarDisk = (1.0 - smoothstep(0.010, 0.012, sunDistance)) * sunVisible;
+  float sunRadius = 0.0171875;
+  float solarEdge = max(0.00032, 0.55 / uResolution.y / uSolarView.w);
+  float solarDisk = smoothstep(cos(sunRadius + solarEdge), cos(sunRadius - solarEdge), sunAngleCosine) * sunVisible;
   color = mix(color, tint * 1.1, solarDisk * (1.0 - eclipseDiskMask(p, aspect)));
   color += greenFlash(p, aspect);
 
@@ -202,15 +216,17 @@ vec3 sky(vec2 p, float aspect) {
   float threshold = 0.76 - uWeather.x * 0.50;
   float clouds = smoothstep(threshold, threshold + uCloudForm.z, body + detail * 0.1) * smoothstep(0.0, 0.055, h);
   float shade = smoothstep(0.20, 0.75, body);
-  vec3 cloudDay = mix(vec3(0.91, 0.92, 0.89), vec3(0.45, 0.53, 0.59), shade * (0.4 + uWeather.x * 0.6));
+  float stormShade = uStory.y * 0.11 + uSkyFlow.x * 0.08;
+  vec3 cloudBase = vec3(0.45, 0.53, 0.59) - vec3(0.14, 0.11, 0.065) * stormShade;
+  vec3 cloudDay = mix(vec3(0.91, 0.92, 0.89), cloudBase, shade * (0.4 + uWeather.x * 0.6));
   cloudDay *= 0.86 + uCloudForm.w * 0.17;
   cloudDay += mix(vec3(-0.012, 0.004, 0.020), vec3(0.025, 0.012, -0.005), uCloudForm.w) * (1.0 - shade);
   if (day > 0.005) {
     // A broad shaded base and broken sunward faces give the lower clouds depth.
-    float face = noise(cloudUV * 0.92 + vec2((sun.x - p.x) * 0.45, 0.32));
+    float face = noise(cloudUV * 0.92 + vec2((uSolarView.x - viewRay(p).x) * 0.45, 0.32));
     cloudDay *= 0.88 + smoothstep(0.19, 0.79, face) * 0.22;
     float rim = (1.0 - smoothstep(threshold + 0.035, threshold + 0.20, body + detail * 0.10));
-    cloudDay += tint * rim * exp(-sunDistance * 4.0) * (1.0 - uWeather.x * 0.55) * 0.31;
+    cloudDay += tint * rim * exp(-sunDistance * 4.0) * (1.0 - uWeather.x * 0.55) * (0.31 + uStory.z * 0.10);
   }
   vec3 cloudNight = mix(vec3(0.045, 0.065, 0.087), vec3(0.016, 0.030, 0.045), shade);
   cloudNight += vec3(0.024, 0.034, 0.042) * uMoonlight * (1.0 - shade * 0.6);
@@ -220,12 +236,12 @@ vec3 sky(vec2 p, float aspect) {
   float cloudFlash = uSkyFlow.y * exp(-square((p.x - 0.36) * 2.4));
   cloudColor += vec3(0.40, 0.45, 0.57) * cloudFlash;
   color = mix(color, cloudColor, clouds * 0.95);
-  if (uPhenomena.w > 0.001) color += rainbowLight(p, aspect) * (1.0 - clouds * 0.5);
   color *= 1.0 - uWeather.x * day * 0.10;
 
   // Opaque rock blocks the solar/lunar disks; aerial perspective lightens its
   // own colour instead of mixing the background sun through its surface.
   color = remoteRain(color, p, aspect);
+  if (uPhenomena.w > 0.001) color += primaryRainbow(p, aspect) * (1.0 - clouds * 0.5);
   float land = headlandMask(p);
   vec3 mountain = mix(vec3(0.012, 0.027, 0.039), vec3(0.30, 0.45, 0.47), day);
   mountain += vec3(0.012, 0.019, 0.024) * uMoonlight;

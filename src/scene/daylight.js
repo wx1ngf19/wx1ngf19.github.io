@@ -1,10 +1,27 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
 
 // Layered cloud motion and restrained optical effects, informed by:
 // https://www.weather.gov.sg/learn-optical-effects/
 // Thin ice clouds favour halos; small, similarly sized droplets can diffract
 // sunlight into local pastel fringes. This remains a fictional coastal view.
+// Horizon whitening and the sunward aureole follow scattering rather than an
+// animated colour wash: https://www.weather.gov/fgz/SkyBlue
+// Broken-cloud rays: https://weather.metoffice.gov.uk/learn-about/weather/optical-effects
 export const daylightSource = `
+// The pinhole projection is artistic, while its sky directions and optical
+// cones share one basis. Coordinates are right/up/forward in this shader.
+vec3 viewRay(vec2 p) {
+  return normalize(vec3(p.x, p.y - ${SEA_LEVEL}, uSolarView.w));
+}
+vec3 solarDirection() {
+  return normalize(vec3(uSolarView.x, uSolarView.z, uSolarView.y));
+}
+float solarFront() {
+  return smoothstep(0.0, 0.045, uSolarView.y);
+}
+float solarCosine(vec2 p) {
+  return clamp(dot(viewRay(p), solarDirection()), -1.0, 1.0);
+}
 float headlandHeight(float x) {
   float hill = ${SEA_LEVEL} + 0.012 + noise(vec2(x * 3.5 + 28.0, 9.0)) * 0.025;
   hill += noise(vec2(x * 11.0, 4.0)) * 0.014;
@@ -44,35 +61,88 @@ vec2 highCloudLayer(vec2 p, float h) {
   return vec2(veil, feather);
 }
 vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
-  if (uWorld.x < 0.005 || uSun.z < 0.025) return vec3(0.0);
+  if (uWorld.x < 0.005 || uSun.z < 0.025 || uSolarView.y <= 0.0) return vec3(0.0);
   float clearAir = (1.0 - uWeather.y * 0.86) * (1.0 - uSkyFlow.x * 0.90);
   float broken = smoothstep(0.16, 0.34, uWeather.x) * (1.0 - smoothstep(0.58, 0.80, uWeather.x));
   vec2 fromSun = p - sun;
   float radius = length(fromSun);
   vec3 light = vec3(0.0);
-  // Individual shafts fall through broken cloud, with a finite, local fan.
+  // A finite fan samples apertures in the same advected lower-cloud field.
+  // The perspective fan is an artistic impression of almost parallel beams,
+  // not a second set of unrelated moving spotlights.
   if (broken > 0.001 && fromSun.y < 0.0 && radius < 0.70) {
     float a = atan(fromSun.x, -fromSun.y + 0.035);
-    float gaps = noise(vec2(a * 12.0 + uCloudOffset.x, 31.0 + uCloudOffset.y));
-    float rays = pow(smoothstep(0.43, 0.80, gaps), 2.0);
+    vec2 aperture = sun + fromSun / max(radius, 0.001) * 0.075;
+    float apertureH = max(0.0, (aperture.y - ${SEA_LEVEL}) / (1.0 - ${SEA_LEVEL}));
+    vec2 apertureUV = lowCloudCoordinates(aperture, apertureH);
+    float apertureBody = fbm(apertureUV) + noise(apertureUV * 3.0) * 0.10;
+    float threshold = 0.76 - uWeather.x * 0.50;
+    float gaps = 1.0 - smoothstep(threshold - 0.025, threshold + 0.075, apertureBody);
+    float rays = square(gaps);
     float fan = exp(-square(a * 2.0)) * exp(-radius * 3.0);
     fan *= smoothstep(0.025, 0.095, radius) * (1.0 - smoothstep(0.51, 0.70, radius));
-    light += tint * rays * fan * broken * 0.090;
+    float moisture = 0.30 + uWeather.w * 0.35 + uStory.z * 0.35;
+    light += tint * rays * fan * broken * moisture * 0.13;
   }
-  // Twenty-two-degree halos are suggested by a soft, incomplete inner-red ring.
+  // Ice prisms have a roughly twenty-two-degree minimum deviation. Angular
+  // distance, rather than a screen circle, retains the ring under perspective.
+  // Red is on the inner edge, opposite the colour order of a primary rainbow.
   // They favour a thin, humid veil instead of appearing on every clear day.
   float iceWeather = smoothstep(0.53, 0.83, uWeather.w) * (1.0 - smoothstep(0.44, 0.68, uWeather.x));
   iceWeather *= smoothstep(0.37, 0.68, uCloudForm.w);
-  if (iceWeather > 0.001 && radius > 0.14 && radius < 0.25) {
-    vec3 ring = vec3(exp(-square((radius - 0.186) / 0.0055)),
-      exp(-square((radius - 0.190) / 0.0065)), exp(-square((radius - 0.194) / 0.0080)));
+  float solarAngleCosine = solarCosine(p);
+  if (iceWeather > 0.001 && solarAngleCosine > 0.89 && solarAngleCosine < 0.95) {
+    vec3 angleCosine = cos(vec3(0.38397, 0.39095, 0.39794));
+    vec3 ringDelta = (vec3(solarAngleCosine) - angleCosine) / vec3(0.0030, 0.0035, 0.0040);
+    vec3 ring = exp(-ringDelta * ringDelta);
     float arc = 0.25 + min(cirrus * 4.5, 0.75);
     light += ring * iceWeather * arc * 0.070;
     float lowSun = 1.0 - smoothstep(0.35, 0.78, uSun.z);
-    float sundog = exp(-square(fromSun.y / 0.014)) * exp(-square((abs(fromSun.x) - 0.190) / 0.018));
+    float sundog = exp(-square(viewRay(p).y - uSolarView.z) / 0.00020)
+      * exp(-square((solarAngleCosine - 0.9272) / 0.0065));
     light += vec3(0.14, 0.10, 0.065) * sundog * lowSun * iceWeather;
   }
-  return light * uWorld.x * clearAir;
+  return light * uWorld.x * clearAir * solarFront();
+}
+
+// A primary rainbow is a 40–42 degree cone around the antisolar direction.
+// Water is necessary now; a wet roof alone is not a screen of airborne drops.
+// https://www.weather.gov/fgz/Rainbow
+// https://cloudatlas.wmo.int/en/primary-rainbow.html
+// https://weather.metoffice.gov.uk/learn-about/weather/optical-effects/rainbows
+vec3 primaryRainbow(vec2 p, float aspect) {
+  if (uPhenomena.w < 0.001 || uSolarView.y >= 0.0 || uSun.z <= 0.0 || uSun.z >= 0.7331) return vec3(0.0);
+  float cosine = dot(viewRay(p), -solarDirection());
+  // Cheap cone rejection precedes all rain-texture work. Red lies outside;
+  // broad, overlapping responses suggest a continuous spectrum, not hard bands.
+  if (cosine < 0.57 || cosine > 0.800) return vec3(0.0);
+  float behind = smoothstep(0.0, 0.11, -uSolarView.y);
+  float clearSun = (1.0 - smoothstep(0.52, 0.87, uWeather.x)) * (1.0 - uWeather.y * 0.88);
+  clearSun *= 1.0 - uEclipse.w;
+  float localDrops = smoothstep(0.004, 0.16, uSkyFlow.x);
+  float bankCenter = (uClimate.y - 0.5) * aspect;
+  float bankWidth = max(0.07, uClimate.z * aspect);
+  float bankX = (p.x - bankCenter) / bankWidth;
+  float broad = noise(vec2(bankX * 3.1 + uCloudOffset.x + uCloudOffset.y * 0.04, 37.0));
+  float rainCeiling = ${SEA_LEVEL} + 0.135 + broad * 0.065;
+  float bankDrops = uClimate.x * exp(-pow(abs(bankX) * 1.18, 3.0));
+  bankDrops *= 1.0 - smoothstep(rainCeiling - 0.020, rainCeiling + 0.035, p.y);
+  // Local rain spans the view; a distant shower supplies only its own low,
+  // incomplete arc. No full bow materialises above an isolated rain bank.
+  float droplets = max(localDrops * 0.76, bankDrops);
+  float altitude = smoothstep(0.012, 0.08, uSun.z) * (1.0 - smoothstep(0.62, 0.7331, uSun.z));
+  vec3 primaryDelta = (vec3(cosine) - cos(vec3(0.73304, 0.71558, 0.69813))) / vec3(0.0057, 0.0060, 0.0063);
+  vec3 primary = exp(-primaryDelta * primaryDelta);
+  float light = uPhenomena.w * droplets * clearSun * behind * altitude * uWorld.x;
+  vec3 color = primary * vec3(0.95, 0.82, 0.90) * 0.25;
+  // A second reflection is much weaker and has reversed colour order.
+  // It is allowed only in a substantial shower, never on top of an ice halo.
+  if (droplets > 0.50 && uStory.z > 0.12) {
+    vec3 secondaryDelta = (vec3(cosine) - cos(vec3(0.87266, 0.90757, 0.94248))) / vec3(0.010, 0.011, 0.012);
+    vec3 secondary = exp(-secondaryDelta * secondaryDelta);
+    color += secondary * 0.045;
+  }
+  return color * light;
 }
 vec3 lunarHalo(vec2 p, vec2 moon) {
   if (uWorld.y < 0.01 || uMoon.w < 0.04) return vec3(0.0);
@@ -85,7 +155,10 @@ vec3 lunarHalo(vec2 p, vec2 moon) {
 float seaCloudShadow(vec2 p, float depth, float aspect) {
   if (uWorld.x < 0.005 || uWeather.x < 0.10) return 1.0;
   float projectedH = 0.15 + depth * 1.7;
-  vec2 projected = vec2(p.x + (uSun.x - 0.5) * aspect * 0.25, 0.0);
+  // Bound the near-horizon projection; an off-screen sun must not drag the
+  // cloud-shadow texture arbitrarily fast when it passes the camera's side.
+  float sunward = clamp(uSolarView.x / max(0.20, abs(uSolarView.z)), -2.0, 2.0) * 0.08;
+  vec2 projected = vec2(p.x + sunward, 0.0);
   vec2 q = lowCloudCoordinates(projected, projectedH);
   float field = fbm(q) + noise(q * 3.0) * 0.10;
   float threshold = 0.76 - uWeather.x * 0.50;

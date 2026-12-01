@@ -1,10 +1,11 @@
-import { drawCamp } from './camp.js?v=reverie-18';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-18';
-import { drawRain } from './atmosphere.js?v=reverie-18';
-import { fragmentSource } from './sky.js?v=reverie-18';
+import { drawCamp } from './camp.js?v=reverie-19';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-19';
+import { drawRain } from './atmosphere.js?v=reverie-19';
+import { fragmentSource } from './sky.js?v=reverie-19';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-18';
+import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-19';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
+import { createConstellation } from './constellation.js?v=reverie-1';
 import { shoreGeometry } from './geometry/shore.js?v=reverie-8';
 
 
@@ -59,7 +60,7 @@ function makeRenderer(canvas) {
   const position = gl.getAttribLocation(program, 'aPosition');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uSolarView', 'uStory', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
@@ -118,11 +119,12 @@ function makeRenderer(canvas) {
       gl.uniform2f(uniforms.uPointer, pointer.x, pointer.y);
       gl.uniform2f(uniforms.uDrift, drift.x, drift.y);
       gl.uniform3f(uniforms.uRipple, ripple.x, ripple.y, ripple.time);
-      gl.uniform3f(uniforms.uSun, ...world.sun);
+      gl.uniform3f(uniforms.uSun, ...projectSun(world, viewportWidth / viewportHeight));
       gl.uniform4f(uniforms.uMoon, ...world.moon);
-      const e = world.eclipse;
-      gl.uniform4f(uniforms.uEclipse, world.sun[0] + e.offset[0] / (viewportWidth / viewportHeight),
-        world.sun[1] + e.offset[1], e.radius, e.obscuration);
+      gl.uniform4f(uniforms.uEclipse, ...projectEclipse(world, viewportWidth / viewportHeight));
+      gl.uniform4f(uniforms.uSolarView, ...world.solarView);
+      const story = world.weatherStory;
+      gl.uniform4f(uniforms.uStory, story.arrival, story.peak, story.clearing, story.drip);
       gl.uniform4f(uniforms.uWind, ...world.gust);
       gl.uniform4f(uniforms.uClimate, ...world.climate);
       gl.uniform4f(uniforms.uEvents, ...world.events);
@@ -236,6 +238,7 @@ export function createUniverse(surface, starCanvas) {
   const root = document.documentElement;
   const context = starCanvas.getContext('2d');
   const seaTouch = createSeaTouch();
+  const signature = createConstellation();
   let renderer = null;
   try {
     renderer = makeRenderer(surface);
@@ -289,10 +292,10 @@ export function createUniverse(surface, starCanvas) {
       }
     }
 
-    const near = [];
+    const visible = [];
+    const seeking = signature.needsStars();
     const pointerX = (pointer.x * .5 + .5) * width;
     const pointerY = (.5 - pointer.y * .5) * height;
-    const seeking = motionAmount > .5 && Math.abs(target.x) + Math.abs(target.y) > .005;
     const celestial = world.celestial || DEFAULT_NIGHT;
     const rotation = world.galaxyAngle * motionAmount + world.cosmos[0] + celestial.band[0];
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
@@ -328,12 +331,13 @@ export function createUniverse(surface, starCanvas) {
         + Math.sin(world.seconds * star.frequency3 + star.phase3) * .17) * star.twinkleAmount;
       const twinkle = Math.max(.25, .82 + scintillation * .18 * motionAmount * (.6 + smooth(.3, .79, y / height) * 1.15));
       const distance = Math.hypot(x - pointerX, y - pointerY);
-      const proximity = seeking ? Math.max(0, 1 - distance / 115) : 0;
+      const proximity = Math.abs(target.x) + Math.abs(target.y) > .005 && motionAmount > .5
+        ? Math.max(0, 1 - distance / Math.min(115, width * .22)) : 0;
       const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
       const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
       const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35) * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5) * lensedStar[2];
-      if (proximity > 0 && star.alpha > .36 && alpha > .05) near.push({ x, y, distance });
+      if (seeking && alpha > .045 && y < height * .70) visible.push({ id: star, x, y, alpha });
       const color = star.color;
       context.fillStyle = `rgba(${color}, ${alpha})`;
       context.beginPath();
@@ -358,20 +362,7 @@ export function createUniverse(surface, starCanvas) {
       }
     }
 
-    if (near.length > 1) {
-      near.sort((a, b) => a.distance - b.distance);
-      const chosen = near.slice(0, 4).sort((a, b) => Math.atan2(a.y - pointerY, a.x - pointerX) - Math.atan2(b.y - pointerY, b.x - pointerX));
-      context.lineWidth = .5;
-      for (let index = 1; index < chosen.length; index += 1) {
-        const a = chosen[index - 1];
-        const b = chosen[index];
-        context.strokeStyle = `rgba(212, 205, 180, ${.20 * (1 - Math.max(a.distance, b.distance) / 115)})`;
-        context.beginPath();
-        context.moveTo(a.x, a.y);
-        context.lineTo(b.x, b.y);
-        context.stroke();
-      }
-    }
+    signature.draw(context, width, height, time, world, motionAmount, visible);
     if (lens) context.restore();
 
     const lightAge = time - starlight.time;
@@ -449,6 +440,7 @@ export function createUniverse(surface, starCanvas) {
   }
 
   function resize() {
+    signature.clear();
     width = window.innerWidth;
     height = window.innerHeight;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -467,6 +459,7 @@ export function createUniverse(surface, starCanvas) {
   function visibilityChange() {
     if (document.hidden) {
       seaTouch.clear();
+      signature.clear();
       cancelAnimationFrame(request);
       request = 0;
     } else resume();
@@ -495,9 +488,10 @@ export function createUniverse(surface, starCanvas) {
   resume();
 
   return {
-    setPointer(x, y) {
+    setPointer(x, y, seek = true) {
       target.x = x;
       target.y = y;
+      signature.point((x * .5 + .5) * width, (.5 - y * .5) * height, time, seek && motionAmount > .5);
       if (motionAmount > .5) seaTouch.add((x * .5 + .5) * width, (.5 - y * .5) * height, time, world, width, height);
     },
     interact(x, y) {
@@ -509,17 +503,22 @@ export function createUniverse(surface, starCanvas) {
       effect.y = y;
       effect.time = time;
     },
-    setMotionAmount(value) { motionAmount = Math.max(.1, Math.min(1, value)); },
+    setMotionAmount(value) {
+      motionAmount = Math.max(.1, Math.min(1, value));
+      if (motionAmount < .5) signature.clear();
+    },
     setActive(value) {
       active = value;
       if (!active) {
         seaTouch.clear();
+        signature.clear();
         cancelAnimationFrame(request);
         request = 0;
       } else resume();
     },
     destroy() {
       seaTouch.clear();
+      signature.clear();
       cancelAnimationFrame(request);
       cancelAnimationFrame(resizing);
       renderer?.destroy();

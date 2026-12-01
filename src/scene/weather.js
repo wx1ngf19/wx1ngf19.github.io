@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-18';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-19';
 
 // Rain shafts can evaporate before reaching the sea; local fog can drift
 // beneath them while the rest of the coast stays clear. Eclipse and green-flash
@@ -77,32 +77,42 @@ vec3 localWeather(vec3 color, vec2 p, float aspect, float h) {
 }
 
 vec3 greenFlash(vec2 p, float aspect) {
-  if (uEvents.x < 0.001) return vec3(0.0);
-  vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
-  vec2 rim = sun + vec2(0.0, 0.0096);
+  if (uEvents.x < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
+  vec3 source = solarDirection();
+  vec3 upper = normalize(vec3(-source.x * source.y, 1.0 - square(source.y), -source.z * source.y));
+  vec3 sideways = normalize(vec3(source.z, 0.0, -source.x));
+  vec3 rimDirection = normalize(source + upper * 0.015);
+  vec2 rim = vec2(rimDirection.x, rimDirection.y) * uSolarView.w / max(0.001, rimDirection.z);
+  rim.y += ${SEA_LEVEL};
   float visible = directSourceVisibility(rim);
   visible *= smoothstep(${SEA_LEVEL} - 0.001, ${SEA_LEVEL} + 0.0015, rim.y);
-  vec2 q = p - rim;
+  vec3 relative = viewRay(p) - rimDirection;
+  vec2 q = vec2(dot(relative, sideways), dot(relative, upper)) * 0.64;
   float core = exp(-square(q.x / 0.0055) - square(q.y / 0.00085));
   float scatter = exp(-square(q.x / 0.008) - square(q.y / 0.0021));
   float clearAir = (1.0 - uWeather.x * 0.75) * (1.0 - uWeather.y);
   return (vec3(0.13, 0.88, 0.33) * core + vec3(0.025, 0.15, 0.073) * scatter)
-    * uEvents.x * visible * clearAir;
+    * uEvents.x * visible * clearAir * solarFront();
 }
 
 float eclipseDiskMask(vec2 p, float aspect) {
-  if (uEclipse.w <= 0.0 || uEclipse.z <= 0.0) return 0.0;
+  if (uEclipse.w <= 0.0 || uEclipse.z <= 0.0 || uSolarView.y <= 0.0) return 0.0;
   vec2 moon = vec2((uEclipse.x - 0.5) * aspect, uEclipse.y);
-  float edge = max(0.00020, 0.55 / uResolution.y);
-  return (1.0 - smoothstep(uEclipse.z - edge, uEclipse.z + edge, length(p - moon)))
-    * smoothstep(0.0, 0.002, uEclipse.w);
+  float cosine = dot(viewRay(p), viewRay(moon));
+  float edge = max(0.00032, 0.55 / uResolution.y / uSolarView.w);
+  return smoothstep(cos(uEclipse.z + edge), cos(uEclipse.z - edge), cosine)
+    * smoothstep(0.0, 0.002, uEclipse.w) * solarFront();
 }
 
 vec3 eclipseCorona(vec2 p, float aspect) {
-  if (uEvents.z < 0.001) return vec3(0.0);
+  if (uEvents.z < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
-  vec2 q = p - sun;
-  float r = length(q);
+  vec3 source = solarDirection();
+  vec3 sideways = normalize(vec3(source.z, 0.0, -source.x));
+  vec3 upper = cross(source, sideways);
+  vec3 ray = viewRay(p);
+  vec2 q = vec2(dot(ray, sideways), dot(ray, upper));
+  float r = acos(clamp(dot(ray, source), -1.0, 1.0)) * 0.64;
   if (r < 0.0100 || r > 0.090) return vec3(0.0);
   float angle = atan(q.y, q.x);
   // The corona is an uneven envelope of streamers, never a hard circular halo.
@@ -114,6 +124,6 @@ vec3 eclipseCorona(vec2 p, float aspect) {
   float clearAir = (1.0 - uWeather.x * 0.90) * (1.0 - uWeather.y);
   return (vec3(0.32, 0.37, 0.39) * radial * streamers
     + vec3(0.34, 0.29, 0.27) * inner * 0.36)
-    * uEvents.z * clearAir * directSourceVisibility(sun);
+    * uEvents.z * clearAir * directSourceVisibility(sun) * solarFront();
 }
 `;

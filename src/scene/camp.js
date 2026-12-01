@@ -1,8 +1,10 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-18';
-import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-18';
-import { sampleWind } from '../world/time.js?v=reverie-18';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-19';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-19';
+import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-1';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-1';
+import { sampleWind } from '../world/time.js?v=reverie-19';
 
 const TAU = Math.PI * 2;
 
@@ -45,6 +47,9 @@ function conditions(world) {
     rain: clamp(world.rain ?? 0),
     moonlight: clamp(world.moonlight ?? 0),
     seconds: world.seconds ?? 0,
+    phase: world.phase ?? 0,
+    tide: clamp(world.tide ?? .5),
+    weatherStory: world.weatherStory,
     gust: world.gust,
     dew: clamp(world.dew ?? 0),
     frost: clamp(world.frost ?? 0),
@@ -220,7 +225,7 @@ function entryStone(ctx, stone, world) {
 }
 
 function cabin(ctx, { scale, x, y }, world, time) {
-  const light = world.houseLight;
+  const life = cabinLife(world);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
@@ -232,7 +237,7 @@ function cabin(ctx, { scale, x, y }, world, time) {
   ctx.strokeStyle = 'rgba(2, 9, 12, .26)';
   ctx.lineWidth = .65;
   ctx.beginPath(); ctx.moveTo(...entryGeometry.lower.contact[0]); ctx.lineTo(...entryGeometry.lower.contact[1]); ctx.stroke();
-  glow(ctx, -3, 5, 48, [[0, `rgba(244, 180, 91, ${.14 * light})`], [.45, `rgba(216, 143, 62, ${.055 * light})`], [1, 'rgba(216, 143, 62, 0)']], .23);
+  glow(ctx, -3, 5, 48, [[0, `rgba(244, 180, 91, ${.14 * life.entry})`], [.45, `rgba(216, 143, 62, ${.055 * life.entry})`], [1, 'rgba(216, 143, 62, 0)']], .23);
   polygon(ctx, house.foundationTop, material([29, 39, 35], [123, 131, 112], world, .4));
   polygon(ctx, house.foundationFront, material([21, 32, 31], [112, 122, 103], world, .4));
   polygon(ctx, house.foundationSide, material([15, 28, 28], [78, 94, 83], world, .4));
@@ -287,22 +292,11 @@ function cabin(ctx, { scale, x, y }, world, time) {
 
   const frame = material([24, 35, 31], [96, 85, 57], world, .35);
   polygon(ctx, [[-37, -32], [-11, -32], [-11, -8], [-37, -8]], frame);
-  const glassColor = blend(blend([9, 21, 26], [44, 67, 69], world.daylight), [244, 185, 91], light);
-  const glass = ctx.createLinearGradient(-34, -29, -14, -10);
-  glass.addColorStop(0, rgb(blend(glassColor, [255, 225, 163], light * .28)));
-  glass.addColorStop(1, rgb(glassColor));
-  polygon(ctx, [[-34.5, -29.5], [-13.5, -29.5], [-13.5, -10.5], [-34.5, -10.5]], glass);
-  ctx.save();
-  ctx.beginPath(); ctx.rect(-34.5, -29.5, 21, 19); ctx.clip();
-  ctx.strokeStyle = `rgba(177, 204, 195, ${world.daylight * .25 * (1 - light)})`;
-  ctx.lineWidth = 2.3;
-  ctx.beginPath(); ctx.moveTo(-34, -25); ctx.lineTo(-17, -30);
-  ctx.moveTo(-33, -14); ctx.lineTo(-14, -22); ctx.stroke();
-  ctx.restore();
+  drawCabinWindows(ctx, world, life, frame);
   ctx.strokeStyle = frame; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(-24, -30); ctx.lineTo(-24, -10);
   ctx.moveTo(-35, -20); ctx.lineTo(-13, -20); ctx.stroke();
-  glow(ctx, -24, -20, 29, [[0, `rgba(246, 184, 86, ${.10 * light})`], [.35, `rgba(238, 156, 62, ${.035 * light})`], [1, 'rgba(238, 156, 62, 0)']]);
+  glow(ctx, -24, -20, 29, [[0, `rgba(246, 184, 86, ${.10 * life.front})`], [.35, `rgba(238, 156, 62, ${.035 * life.front})`], [1, 'rgba(238, 156, 62, 0)']]);
 
   polygon(ctx, [[-6, -30], [10, -30], [10, 0], [-6, 0]], material([12, 25, 26], [72, 77, 56], world, .35));
   ctx.strokeStyle = material([27, 37, 30], [111, 107, 73], world, .35);
@@ -313,10 +307,10 @@ function cabin(ctx, { scale, x, y }, world, time) {
   ctx.beginPath(); ctx.arc(6.2, -13, .9, 0, TAU); ctx.fill();
   entryStone(ctx, entryGeometry.upper, world);
   // Every artificial-light contribution follows the shared world's houseLight.
-  ctx.fillStyle = `rgba(251, 192, 104, ${.48 * light})`;
+  ctx.fillStyle = `rgba(251, 192, 104, ${.48 * life.entry})`;
   ctx.fillRect(-5.5, -.3, 15, .9);
   const spill = ctx.createLinearGradient(0, 0, 0, 21);
-  spill.addColorStop(0, `rgba(242, 179, 88, ${.15 * light})`);
+  spill.addColorStop(0, `rgba(242, 179, 88, ${.15 * life.entry})`);
   spill.addColorStop(1, 'rgba(226, 146, 60, 0)');
   polygon(ctx, [[-5, 1], [9, 1], [20, 21], [-14, 21]], spill);
   ctx.strokeStyle = material([12, 24, 23], [65, 86, 47], world, .3);
@@ -431,6 +425,7 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
   glow(ctx, x, y - size * .4, size * 6.8, [[0, `rgba(231, 133, 54, ${.13 * flicker})`], [.35, 'rgba(186, 101, 37, .028)'], [1, 'rgba(186, 101, 37, 0)']]);
   ctx.restore();
 
+  drawTidalSecrets(ctx, terrain, weather, time);
   shore(ctx, terrain, x, y, size, flicker, weather, time);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather, width / frame.scale);

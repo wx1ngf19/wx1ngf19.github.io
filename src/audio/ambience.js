@@ -1,4 +1,4 @@
-import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-18';
+import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-19';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -115,6 +115,7 @@ export function createAmbience(button) {
   function bird(world, slot) {
     const warmth = world.warmth ?? .5;
     if (world.daylight < .65 || world.rain > .08 || world.wind > .72 || (world.eclipseLight ?? 1) < .30
+      || (world.weatherStory?.arrival ?? 0) > .45 || (world.weatherStory?.peak ?? 0) > .25
       || chance(slot + 73) > .14 + warmth * .17) return;
     const start = context.currentTime + .08;
     const frequency = 1550 + chance(slot + 91) * 550;

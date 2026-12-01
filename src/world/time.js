@@ -50,15 +50,47 @@ function weatherAt(seconds) {
 
 // Rain leaves a slowly fading memory. Sampling the same preceding interval
 // makes a wet shore survive refreshes, without saving a visitor's local state.
-function groundWetness(seconds) {
+function weatherMemory(seconds, current) {
   let moisture = 0, weight = 0;
+  let recent = 0, droplets = 0;
   for (let index = 0; index <= 18; index += 1) {
     const age = index * 40;
     const influence = Math.exp(-age / 220) * (index === 0 || index === 18 ? .5 : 1);
-    moisture += weatherAt(seconds - age).rain * influence;
+    const rain = index ? weatherAt(seconds - age).rain : current.rain;
+    moisture += rain * influence;
     weight += influence;
+    recent = Math.max(recent, rain * Math.exp(-age / 200));
+    if (age <= 240) droplets = Math.max(droplets, rain * Math.exp(-age / 90));
   }
-  return clamp(moisture / weight * 2.8);
+  let approaching = 0;
+  for (const ahead of [40, 90, 150]) {
+    approaching = Math.max(approaching, (weatherAt(seconds + ahead).rain - current.rain)
+      * Math.exp(-ahead / 200));
+  }
+  return { wetness: clamp(moisture / weight * 2.8), recentRain: recent,
+    arrival: smooth(.006, .10, approaching), peak: smooth(.015, .25, current.rain),
+    clearing: smooth(.012, .10, recent - current.rain) * (1 - smooth(.025, .13, current.rain)),
+    drip: clamp(droplets * 4) * (1 - smooth(.025, .13, current.rain)) };
+}
+
+// A fixed south-southeast view. The sky and rainbows use one pinhole camera;
+// sunlight can pass out of the field of view as the day continues.
+export function projectSun(world, aspect = 1.44) {
+  const [right, forward, up, focal] = world.solarView;
+  const depth = Math.max(.02, Math.abs(forward));
+  return [.5 + focal * right / (depth * Math.max(.1, aspect)), SEA_LEVEL + focal * up / depth, world.altitude];
+}
+
+export function projectEclipse(world, aspect) {
+  const [right, forward, up, focal] = world.solarView;
+  const horizontal = Math.max(.0001, Math.hypot(right, forward));
+  const [dx, dy] = world.eclipse.offset.map(value => value / .64);
+  const x = right + dx * forward / horizontal - dy * up * right / horizontal;
+  const y = up + dy * horizontal;
+  const z = forward - dx * right / horizontal - dy * up * forward / horizontal;
+  const depth = Math.max(.02, Math.abs(z));
+  return [.5 + focal * x / (depth * Math.max(.1, aspect)), SEA_LEVEL + focal * y / depth,
+    world.eclipse.radius / .64, world.eclipse.obscuration];
 }
 
 export function sampleWorld(now = Date.now()) {
@@ -74,8 +106,13 @@ export function sampleWorld(now = Date.now()) {
   const daylight = solarDaylight * eclipse.light;
   const night = 1 - smooth(-.27, -.075, altitude);
   const twilight = Math.exp(-(((altitude + .025) / .18) ** 2));
-  const { character, coverage, humidity, rain } = weatherAt(seconds);
-  const wind = .13 + weatherSignal(seconds, 52913, 510) * .87;
+  const weather = weatherAt(seconds);
+  const { character, coverage, humidity, rain } = weather;
+  const memory = weatherMemory(seconds, weather);
+  const weatherStory = { arrival: memory.arrival, peak: memory.peak,
+    clearing: memory.clearing, drip: memory.drip };
+  const wind = clamp(.13 + weatherSignal(seconds, 52913, 510) * .79
+    + memory.arrival * .08 + memory.peak * .08);
   const gust = [-.35 + weatherSignal(seconds, 44149, 860) * 1.15,
     .60 + weatherSignal(seconds, 54139, 260) * .40, mod(seconds * .047, TAU),
     wind * (.35 + weatherSignal(seconds, 64997, 160) * .65)];
@@ -91,7 +128,7 @@ export function sampleWorld(now = Date.now()) {
   // fictional coast's response, not a tide prediction for a real location.
   const tide = clamp(.5 + .32 * Math.cos((days * TAU - lunarAngle) * 2 - .8)
     + .14 * Math.cos(days * TAU * 2 - .3) + .025 * Math.sin(days * TAU + .4));
-  const wetness = groundWetness(seconds);
+  const wetness = memory.wetness;
   const season = mod(days / 27, 1);
   const warmth = .5 - .5 * Math.cos(season * TAU);
   const cold = smooth(.58, .94, 1 - warmth);
@@ -99,15 +136,18 @@ export function sampleWorld(now = Date.now()) {
     * (1 - wind * .72) * (.35 + (1 - solarDaylight) * .65);
   const frost = cold * smooth(.52, .88, humidity) * (1 - rain) * (1 - smooth(-.04, .56, altitude));
   const remoteMoisture = weatherSignal(seconds, 31847, 475);
-  const distantRain = smooth(.40, .80, remoteMoisture) * (.25 + humidity * .75) * (1 - rain * .35);
+  const distantRain = clamp(smooth(.40, .80, remoteMoisture) * (.25 + humidity * .75)
+    * (1 - rain * .35) + memory.arrival * .10 + memory.clearing * .08);
   const distantMist = smooth(.47, .84, humidity) * (1 - wind * .62) * (.25 + cooling * .65);
   const climate = [distantRain, .50 + Math.sin(seconds * .0017) * .29 + Math.sin(seconds * .0043) * .08,
     .11 + weatherSignal(seconds, 59713, 630) * .13, distantMist];
   const east = -Math.cos(declination) * Math.sin(hourAngle);
   const north = Math.cos(latitude) * Math.sin(declination) - Math.sin(latitude) * Math.cos(declination) * Math.cos(hourAngle);
   const bearing = .15 * Math.sin(days * TAU / 13);
-  const horizontal = east * Math.cos(bearing) + north * Math.sin(bearing) + north * .35;
-  const sunX = .5 + .44 * Math.tanh(horizontal * 1.35);
+  const heading = 150 * Math.PI / 180 + bearing;
+  const solarView = [east * Math.cos(heading) - north * Math.sin(heading),
+    east * Math.sin(heading) + north * Math.cos(heading), Math.sin(altitude), .34];
+  const sun = projectSun({ solarView, altitude });
   // Select the night's schedule at noon, while its lamps are fully extinguished.
   // This avoids a discontinuity in occupied-house lighting at midnight.
   const nightIndex = Math.floor(days + .5);
@@ -124,9 +164,10 @@ export function sampleWorld(now = Date.now()) {
   const nightCloud = smooth(-.28, -.20, altitude) * (1 - smooth(-.12, -.09, altitude))
     * smooth(.55, .82, character) * (1 - coverage * .8);
   const seaGlow = night * smooth(.58, .84, weatherSignal(seconds, 83917, EVOLUTION_SECONDS * 1.31)) * (1 - rain * .8);
-  const recentRain = Math.max(rain, weatherAt(seconds - 120).rain);
+  // Distant showers may share a rainbow while this shore has already dried.
+  const recentRain = Math.max(rain, memory.recentRain, distantRain * .09);
   const rainbow = smooth(.02, .10, altitude) * (1 - smooth(.45, .70, altitude))
-    * smooth(.015, .16, recentRain) * (1 - smooth(.50, .84, coverage));
+    * smooth(.003, .065, recentRain) * (1 - smooth(.50, .84, coverage)) * eclipse.light;
   const storm = smooth(.76, .92, coverage) * smooth(.76, .96, humidity);
   const stormSlot = Math.floor(seconds / 31);
   const flashAge = mod(seconds, 31) - 4 - random(stormSlot, 71913) * 21;
@@ -136,7 +177,7 @@ export function sampleWorld(now = Date.now()) {
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   return {
     seconds, phase, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
-    moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse,
+    moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
     starLight: Math.max(night, eclipse.totality * .5),
     events: [sunsetFlash(days, altitude, coverage, fog), 1 - eclipse.light, eclipse.totality, warmth],
@@ -147,7 +188,7 @@ export function sampleWorld(now = Date.now()) {
     wonder: [encounter.kind, wonderStrength, encounter.seed, encounter.progress],
     wonderPose: encounter.pose,
     skyFlow: [Math.sin(skyPhase), Math.cos(skyPhase)],
-    sun: [sunX, SEA_LEVEL + Math.sin(altitude) * .64, altitude],
+    sun,
     moon: [.5 - Math.sin(moonHour) * .43, SEA_LEVEL + Math.sin(moonAltitude) * .64, lunarAngle, moonAltitude],
     galaxyAngle: Math.sin(days * TAU * 1.0027379) * .40 + Math.sin(seconds * .009) * .075,
     galaxySpin: mod(seconds * .0025, TAU),

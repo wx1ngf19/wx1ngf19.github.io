@@ -1,5 +1,5 @@
-import { createUniverse } from './scene/renderer.js?v=reverie-18';
-import { createSoundtrack } from './audio/player.js?v=reverie-18';
+import { createUniverse } from './scene/renderer.js?v=reverie-19';
+import { createSoundtrack } from './audio/player.js?v=reverie-19';
 
 const root = document.documentElement;
 const stage = document.querySelector('.universe-stage');
@@ -18,6 +18,7 @@ let lastSpawnX = -1000;
 let lastSpawnY = -1000;
 let viewportWidth = innerWidth;
 let viewportHeight = innerHeight;
+let touchSeeking = null;
 const pointer = { x: viewportWidth / 2, y: viewportHeight / 2, smoothX: viewportWidth / 2, smoothY: viewportHeight / 2, active: false };
 const motes = Array.from({ length: 80 }, () => ({ life: 0, x: 0, y: 0, vx: 0, vy: 0, size: 0, duration: 1 }));
 let nextMote = 0;
@@ -103,7 +104,7 @@ function wakePointer() {
 function resetPointer() {
   pointer.active = false;
   root.classList.remove('has-pointer');
-  universe.setPointer(0, 0);
+  universe.setPointer(0, 0, false);
   wakePointer();
 }
 
@@ -119,7 +120,8 @@ window.addEventListener('pointermove', (event) => {
   pointer.x = event.clientX;
   pointer.y = event.clientY;
   root.classList.add('has-pointer');
-  universe.setPointer((event.clientX / viewportWidth - 0.5) * 2, (0.5 - event.clientY / viewportHeight) * 2);
+  universe.setPointer((event.clientX / viewportWidth - 0.5) * 2, (0.5 - event.clientY / viewportHeight) * 2,
+    !event.target.closest('button, a, summary, [data-ui]'));
   if (Math.hypot(event.clientX - lastSpawnX, event.clientY - lastSpawnY) > 4) {
     spawnMote(event.clientX, event.clientY);
     lastSpawnX = event.clientX;
@@ -133,7 +135,22 @@ window.addEventListener('blur', resetPointer);
 stage.addEventListener('pointerdown', (event) => {
   if (event.target.closest('button, a, summary, [data-ui]')) return;
   universe.interact(event.clientX / viewportWidth, 1 - event.clientY / viewportHeight);
+  if (event.pointerType === 'touch' && event.isPrimary && !quietEffects) {
+    touchSeeking = event.pointerId;
+    universe.setPointer((event.clientX / viewportWidth - .5) * 2, (.5 - event.clientY / viewportHeight) * 2);
+  }
 }, { passive: true });
+stage.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'touch' || event.pointerId !== touchSeeking || atlasOpen) return;
+  universe.setPointer((event.clientX / viewportWidth - .5) * 2, (.5 - event.clientY / viewportHeight) * 2);
+}, { passive: true });
+function releaseTouch(event) {
+  if (event.pointerId !== touchSeeking) return;
+  touchSeeking = null;
+  universe.setPointer(0, 0, false);
+}
+window.addEventListener('pointerup', releaseTouch, { passive: true });
+window.addEventListener('pointercancel', releaseTouch, { passive: true });
 
 function setQuietEffects(value) {
   quietEffects = value;
