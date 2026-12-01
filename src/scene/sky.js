@@ -1,9 +1,9 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
-import { atmosphereSource } from './atmosphere.js?v=reverie-20';
-import { daylightSource } from './daylight.js?v=reverie-20';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-21';
+import { atmosphereSource } from './atmosphere.js?v=reverie-21';
+import { daylightSource } from './daylight.js?v=reverie-21';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-3';
-import { oceanSource } from './ocean.js?v=reverie-2';
+import { weatherSource } from './weather.js?v=reverie-4';
+import { oceanSource } from './ocean.js?v=reverie-3';
 
 export const fragmentSource = `
 precision highp float;
@@ -167,12 +167,12 @@ vec3 sky(vec2 p, float aspect) {
   color += atmosphericLight(p);
 
   // Chord distance is a smooth angular metric shared by glare and cloud light.
-  // The solar disc itself uses its constant angular radius below.
+  // The solar disc itself keeps a constant screen radius below.
   float sunAngleCosine = solarCosine(p);
   float sunDistance = sqrt(max(0.0, 2.0 - 2.0 * sunAngleCosine)) * 0.64;
   float discDistance = length(p - sun);
   float localSolarDistance = discDistance * 0.64 / uSolarView.w;
-  float sunVisible = smoothstep(-0.11, 0.01, uSun.z) * solarFront();
+  float sunVisible = smoothstep(-0.11, 0.01, uSun.z) * solarVisibility();
   // Broad scattered dawn light survives behind a ridge; its direct halo does not.
   float directHalo = 0.0;
   if (sunVisible > 0.001 && localSolarDistance < 0.16) {

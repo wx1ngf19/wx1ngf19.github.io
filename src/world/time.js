@@ -4,7 +4,7 @@
 import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
-import { rainbowConditions } from './optics.js?v=reverie-1';
+import { rainbowConditions } from './optics.js?v=reverie-2';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;
@@ -74,12 +74,12 @@ function weatherMemory(seconds, current) {
     drip: clamp(droplets * 4) * (1 - smooth(.025, .13, current.rain)) };
 }
 
-// A fixed south-southeast view. The sky and rainbows use one pinhole camera;
-// sunlight can pass out of the field of view as the day continues.
+// A fixed south-southeast panorama. Stereographic projection avoids the
+// pinhole's edge acceleration; daylight.js uses its exact inverse for optics.
 export function projectSun(world, aspect = 1.44) {
   const [right, forward, up, focal] = world.solarView;
-  const depth = Math.max(.02, Math.abs(forward));
-  return [.5 + focal * right / (depth * Math.max(.1, aspect)), SEA_LEVEL + focal * up / depth, world.altitude];
+  const scale = 2 * focal / Math.max(.001, 1 + forward);
+  return [.5 + scale * right / Math.max(.1, aspect), SEA_LEVEL + scale * up, world.altitude];
 }
 
 export function projectEclipse(world, aspect) {

@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-21';
 
 // Rain shafts can evaporate before reaching the sea; local fog can drift
 // beneath them while the rest of the coast stays clear. Eclipse and green-flash
@@ -61,7 +61,7 @@ vec3 localWeather(vec3 color, vec2 p, float aspect, float h) {
 }
 
 vec3 greenFlash(vec2 p, float aspect) {
-  if (uEvents.x < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
+  if (uEvents.x < 0.001 || solarVisibility() < 0.001) return vec3(0.0);
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
   vec2 rim = sun + vec2(0.0, 0.015 * uSolarView.w);
   float visible = directSourceVisibility(rim);
@@ -71,19 +71,19 @@ vec3 greenFlash(vec2 p, float aspect) {
   float scatter = exp(-square(q.x / 0.008) - square(q.y / 0.0021));
   float clearAir = (1.0 - uWeather.x * 0.75) * (1.0 - uWeather.y);
   return (vec3(0.13, 0.88, 0.33) * core + vec3(0.025, 0.15, 0.073) * scatter)
-    * uEvents.x * visible * clearAir * solarFront();
+    * uEvents.x * visible * clearAir * solarVisibility();
 }
 
 float eclipseDiskMask(vec2 p, float aspect) {
-  if (uEclipse.w <= 0.0 || uEclipse.z <= 0.0 || uSolarView.y <= 0.0) return 0.0;
+  if (uEclipse.w <= 0.0 || uEclipse.z <= 0.0 || solarVisibility() < 0.001) return 0.0;
   vec2 moon = vec2((uEclipse.x - 0.5) * aspect, uEclipse.y);
   float edge = max(0.00030, 0.55 / uResolution.y);
   return (1.0 - smoothstep(uEclipse.z - edge, uEclipse.z + edge, length(p - moon)))
-    * smoothstep(0.0, 0.002, uEclipse.w) * solarFront();
+    * smoothstep(0.0, 0.002, uEclipse.w) * solarVisibility();
 }
 
 vec3 eclipseCorona(vec2 p, float aspect) {
-  if (uEvents.z < 0.001 || uSolarView.y <= 0.0) return vec3(0.0);
+  if (uEvents.z < 0.001 || solarVisibility() < 0.001) return vec3(0.0);
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
   vec2 q = (p - sun) * 0.64 / uSolarView.w;
   float r = length(q);
@@ -98,6 +98,6 @@ vec3 eclipseCorona(vec2 p, float aspect) {
   float clearAir = (1.0 - uWeather.x * 0.90) * (1.0 - uWeather.y);
   return (vec3(0.32, 0.37, 0.39) * radial * streamers
     + vec3(0.34, 0.29, 0.27) * inner * 0.36)
-    * uEvents.z * clearAir * directSourceVisibility(sun) * solarFront();
+    * uEvents.z * clearAir * directSourceVisibility(sun) * solarVisibility();
 }
 `;

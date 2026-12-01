@@ -18,29 +18,34 @@ export function rainbowConditions(world, cloudAt) {
   const remoteDrops = clamp(world.climate[0]);
   const drops = Math.max(localDrops, remoteDrops);
   const contrast = clamp(.35 + world.coverage * .45 + remoteDrops * .20);
-  const behind = smooth(0, .11, -forward);
   const height = smooth(.010, .060, altitude)
     * (1 - smooth(.69, 42 * Math.PI / 180, altitude));
-  const eligible = behind * height * smooth(0, .004, drops);
+  // The angular cone determines which pixels face away from the sun. A wide
+  // panorama can see a side arc even as the source passes the camera's side.
+  const eligible = height * smooth(0, .004, drops);
   let sunlight = 0;
   if (eligible > 0) {
-    // Extend the same advected cloud field into a fixed rear-facing view.
-    // A half-turn reverses right and forward, never up. This canonical view
-    // has no screen aspect, so resizing cannot reveal or hide the source.
-    // Its fixed cell offset gives the unseen hemisphere its own cloud gaps.
-    const rearWorld = { ...world,
-      cloudOffset: [world.cloudOffset[0] + 83, world.cloudOffset[1] + 47] };
-    const depth = Math.max(.11, -forward);
-    const x = .5 - focal * right / depth;
-    const y = SEA_LEVEL + focal * up / depth;
-    const aperture = Math.max(.0025, focal * .010 / depth);
-    // A small finite source averages the disc and its near edge. An opaque
-    // sunward cloud extinguishes the bow; mean sky coverage alone cannot.
-    let cloud = cloudAt(x, y, 1, rearWorld) * 4;
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      cloud += cloudAt(x + dx * aperture, y + dy * aperture, 1, rearWorld);
+    // Canonical panoramas have no viewport aspect. The front cloud field
+    // extends through the visible periphery; blend into the unseen rear field
+    // only beyond that panorama. A half-turn preserves the up axis.
+    const frontWeight = smooth(-.90, -.80, forward);
+    let apertureLight = 0;
+    for (const side of [-1, 1]) {
+      const weight = side === 1 ? frontWeight : 1 - frontWeight;
+      if (weight <= 0) continue;
+      const sourceWorld = side === 1 ? world : { ...world,
+        cloudOffset: [world.cloudOffset[0] + 83, world.cloudOffset[1] + 47] };
+      const scale = 2 * focal / Math.max(.001, 1 + side * forward);
+      const x = .5 + side * right * scale;
+      const y = SEA_LEVEL + up * scale;
+      const aperture = Math.max(.0025, scale * .010);
+      // Average the finite disc and its near edge, rather than mean coverage.
+      let cloud = cloudAt(x, y, 1, sourceWorld) * 4;
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        cloud += cloudAt(x + dx * aperture, y + dy * aperture, 1, sourceWorld);
+      }
+      apertureLight += weight * (1 - smooth(.10, .90, cloud / 8));
     }
-    const apertureLight = 1 - smooth(.10, .90, cloud / 8);
     const extinction = Math.exp(-world.fog * 2.2 / Math.max(.25, up));
     sunlight = apertureLight * extinction * (1 - clamp(world.eclipse?.obscuration ?? 0));
   }

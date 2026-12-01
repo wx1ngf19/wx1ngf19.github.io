@@ -1,9 +1,9 @@
-import { drawCamp } from './camp.js?v=reverie-20';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-20';
-import { drawRain } from './atmosphere.js?v=reverie-20';
-import { fragmentSource } from './sky.js?v=reverie-20';
+import { drawCamp } from './camp.js?v=reverie-21';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-21';
+import { drawRain } from './atmosphere.js?v=reverie-21';
+import { fragmentSource } from './sky.js?v=reverie-21';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-20';
+import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-21';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
 import { createConstellation } from './constellation.js?v=reverie-1';
 import { shoreGeometry } from './geometry/shore.js?v=reverie-8';

@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-21';
 
 // Layered cloud motion and restrained optical effects, informed by:
 // https://www.weather.gov.sg/learn-optical-effects/
@@ -8,16 +8,21 @@ import { SEA_LEVEL } from '../world/time.js?v=reverie-20';
 // animated colour wash: https://www.weather.gov/fgz/SkyBlue
 // Broken-cloud rays: https://weather.metoffice.gov.uk/learn-about/weather/optical-effects
 export const daylightSource = `
-// The pinhole projection is artistic, while its sky directions and optical
-// cones share one basis. Coordinates are right/up/forward in this shader.
+// Inverse stereographic panorama, paired with projectSun. Its rational form
+// needs no per-pixel trigonometry. Coordinates are right/up/forward here.
 vec3 viewRay(vec2 p) {
-  return normalize(vec3(p.x, p.y - ${SEA_LEVEL}, uSolarView.w));
+  vec2 q = vec2(p.x, p.y - ${SEA_LEVEL});
+  float scale = 2.0 * uSolarView.w;
+  float radius2 = dot(q, q);
+  return vec3(2.0 * scale * q, scale * scale - radius2) / (scale * scale + radius2);
 }
 vec3 solarDirection() {
   return normalize(vec3(uSolarView.x, uSolarView.z, uSolarView.y));
 }
-float solarFront() {
-  return smoothstep(0.0, 0.045, uSolarView.y);
+float solarVisibility() {
+  // The panorama includes peripheral directions beyond ninety degrees.
+  // Hide only the opposite projection pole, already far outside the frame.
+  return smoothstep(-0.999, -0.98, uSolarView.y);
 }
 float solarCosine(vec2 p) {
   return clamp(dot(viewRay(p), solarDirection()), -1.0, 1.0);
@@ -61,7 +66,7 @@ vec2 highCloudLayer(vec2 p, float h) {
   return vec2(veil, feather);
 }
 vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
-  if (uWorld.x < 0.005 || uSun.z < 0.025 || uSolarView.y <= 0.0) return vec3(0.0);
+  if (uWorld.x < 0.005 || uSun.z < 0.025 || solarVisibility() < 0.001) return vec3(0.0);
   float clearAir = (1.0 - uWeather.y * 0.86) * (1.0 - uSkyFlow.x * 0.90);
   float broken = smoothstep(0.16, 0.34, uWeather.x) * (1.0 - smoothstep(0.58, 0.80, uWeather.x));
   vec2 fromSun = p - sun;
@@ -102,7 +107,7 @@ vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
       * exp(-square((solarAngleCosine - 0.9272) / 0.0065));
     light += vec3(0.14, 0.10, 0.065) * sundog * lowSun * iceWeather;
   }
-  return light * uWorld.x * clearAir * solarFront();
+  return light * uWorld.x * clearAir * solarVisibility();
 }
 
 // Both the visible rain shafts and the bow sample this exact finite screen of
@@ -138,7 +143,7 @@ vec4 rainBankSample(vec2 p, float aspect) {
 // https://cloudatlas.wmo.int/en/primary-rainbow.html
 // https://weather.metoffice.gov.uk/learn-about/weather/optical-effects/rainbows
 vec3 primaryRainbow(vec2 p, float aspect) {
-  if (uPhenomena.w < 0.001 || uSolarView.y >= 0.0 || uSun.z <= 0.0 || uSun.z >= 0.7331) return vec3(0.0);
+  if (uPhenomena.w < 0.001 || uSun.z <= 0.0 || uSun.z >= 0.7331) return vec3(0.0);
   float cosine = dot(viewRay(p), -solarDirection());
   // Cheap cone rejection precedes all rain-texture work. Red lies outside;
   // broad, overlapping responses suggest a continuous spectrum, not hard bands.
@@ -151,8 +156,8 @@ vec3 primaryRainbow(vec2 p, float aspect) {
   if (droplets < 0.001) return vec3(0.0);
   vec3 primaryDelta = (vec3(cosine) - cos(vec3(0.73304, 0.71558, 0.69813))) / vec3(0.0057, 0.0060, 0.0063);
   vec3 primary = exp(-primaryDelta * primaryDelta);
-  // The CPU has already tested a finite solar aperture in the same moving
-  // cloud field behind the camera. Rain in front is not sufficient on its own.
+  // The CPU has tested a finite solar aperture in the source's moving cloud
+  // field. Rain along the viewing ray is not sufficient on its own.
   float light = uPhenomena.w * droplets * uWorld.x;
   vec3 color = primary * vec3(0.95, 0.82, 0.90) * 0.25;
   // A second reflection is much weaker and has reversed colour order.

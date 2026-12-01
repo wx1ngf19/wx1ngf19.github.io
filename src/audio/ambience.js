@@ -1,4 +1,4 @@
-import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-20';
+import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-21';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
