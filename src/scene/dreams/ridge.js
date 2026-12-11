@@ -1,4 +1,5 @@
-import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-23';
+import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
+import { blossomTip, drawBlossom } from './blossom.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -27,12 +28,13 @@ function pose(w, h, world, motion, lag = 0) {
   const x = mix(-.32, .78, approach) * w + travel * .69 * w - awake * span * .26 * motion;
   const y = (1 - SEA_LEVEL) * h + span * (.046 + awake * .062) + world.tide * span * .012;
   const lift = awake * (45 + 3 * stroke * motion);
-  return { x, y, lift, scale, awake, stroke, going, coming };
+  return { x, y, lift, scale, awake, stroke, going, coming, position: x / w };
 }
 
 export function seedOrigin(w, h, world, motion) {
   const base = pose(w, h, world, motion);
-  return [base.x - 24 * base.scale, base.y - (95 + base.lift) * base.scale];
+  const [x, y] = blossomTip(world, motion, base.position);
+  return [base.x + x * base.scale, base.y + (y - base.lift) * base.scale];
 }
 
 function flank(x) {
@@ -49,7 +51,7 @@ export function waterLight(width, height, world, motion, source, radius) {
   if (!world.memory.ridge || source[1] > SEA_LEVEL + .21) return 1;
   const island = pose(width, height, world, motion);
   const x = (source[0] * width - island.x) / island.scale;
-  const y = ((1 - source[1]) * height - island.y + island.lift) / island.scale;
+  const y = ((1 - source[1]) * height - island.y) / island.scale + island.lift;
   const r = radius * height / island.scale;
   const inside = smooth(-182 - r, -182 + r, x) * (1 - smooth(160 - r, 160 + r, x));
   return 1 - inside * smooth(-r, r, y - flank(x));
@@ -79,22 +81,25 @@ function palette(world) {
   const mist = Math.min(.85, .085 + world.fog * .88 + world.rain * .24);
   const sky = world.skyTint;
   const light = world.moonlight;
-  function tint(r, g, b, shade = 1) {
-    const dusk = world.twilight * (1 - world.rain) * shade;
-    const red = mix(5 + light * 6, r, day) + dusk * 18;
-    const green = mix(13 + light * 10, g, day) + dusk * 7;
-    const blue = mix(19 + light * 14, b, day) + dusk * 3;
+  function tint(r, g, b, petals = 0) {
+    const dusk = world.twilight * (1 - world.rain);
+    const moon = light * (.32 + g / 94);
+    const glow = petals * carriedLight;
+    const red = mix(5 + moon * 6, r, day) + dusk * 18 + glow * 182;
+    const green = mix(13 + moon * 10, g, day) + dusk * 7 + glow * 145;
+    const blue = mix(19 + moon * 14, b, day) + dusk * 3 + glow * 77;
     return 'rgb(' + [red, green, blue].map((v, i) => Math.round(mix(v, sky[i] * 255, mist))) + ')';
   }
   return {
     shadow: tint(30, 57, 69), rock: tint(52, 79, 85), seam: tint(84, 107, 106),
     forest: tint(38, 77, 75), mist: tint(67, 100, 93), crowns: tint(91, 119, 96),
     skin: tint(39, 77, 93), belly: tint(94, 135, 139), edge: tint(136, 172, 157),
-    pale: tint(211, 215, 191), sunlit: tint(254, 246, 211), carriedLight,
+    silver: tint(138, 163, 137, .15), pale: tint(210, 210, 189, .6),
+    sunlit: tint(254, 246, 220, 1), carriedLight,
   };
 }
 
-function timber(ctx, colors, bloom) {
+function timber(ctx, colors, wind, time) {
   // A narrow strip of distant conifers rises behind the basalt ledges.
   for (let row = 0; row < 2; row++) {
     const count = row ? 79 : 115;
@@ -105,11 +110,16 @@ function timber(ctx, colors, bloom) {
       const x = -150 + (i + noise(n)) / count * 276;
       const y = flank(x) + 3;
       const h = (6 + noise(n + 3) ** 3 * 21) * (row ? .75 : 1.1);
-      const r = h * .16;
+      const r = h * (.12 + noise(n + 8) * .092);
+      const bend = wind * h * (.043 + .038 * Math.sin(time * 1.23 - x * .052 + noise(n + 4)));
       ctx.moveTo(x - r, y);
       ctx.lineTo(x - r * .4, y - h * .43);
       ctx.lineTo(x - r * .68, y - h * .36);
-      ctx.lineTo(x + r * .1, y - h);
+      ctx.lineTo(x - r * .23 + .43 * bend, y - h * .68);
+      ctx.lineTo(x - r * .43 + .43 * bend, y - h * .62);
+      ctx.lineTo(x + (noise(n + 9) - .5) * r * .38 + bend, y - h);
+      ctx.lineTo(x + r * .46 + .36 * bend, y - h * .55);
+      ctx.lineTo(x + r * .24 + .36 * bend, y - h * .61);
       ctx.lineTo(x + r * .8, y - h * .26);
       ctx.lineTo(x + r * .41, y - h * .31);
       ctx.lineTo(x + r, y);
@@ -138,42 +148,6 @@ function timber(ctx, colors, bloom) {
     }
     oval(ctx, i % 5 ? colors.forest : colors.crowns, x - 3, y, face * .36, 1.7, -.17);
   }
-  if (!bloom) return;
-  ctx.save();
-  ctx.globalAlpha *= bloom;
-  // The same asymmetric, wind-bent white tree sheds a seed over the shore.
-  facet(ctx, colors.shadow, [[-36, -49], [-30, -60], [-31, -68], [-43, -82],
-    [-28, -71], [-25, -88], [-24, -73], [-7, -86], [-23, -68], [-26, -61], [-27, -49]]);
-  ctx.strokeStyle = colors.seam;
-  ctx.lineWidth = 1.15;
-  ctx.beginPath();
-  for (let i = 0; i < 15; i++) {
-    const x = -52 + i * 3.7;
-    const y = -94 + .019 * (x + 23) ** 2;
-    ctx.moveTo(-28, -67);
-    ctx.quadraticCurveTo(x - 4, y + 19 + noise(i) * 8, x, y + 3);
-  }
-  ctx.stroke();
-  for (let i = 0; i < 45; i++) {
-    const n = 17 * i;
-    const x = -50 + noise(n) * 50;
-    const y = -94 + .019 * (x + 23) ** 2 + noise(n + 1) * 9;
-    oval(ctx, i % 3 === 0 ? colors.edge : colors.pale, x, y, 2.5 + noise(n + 5) * 5, 3.1, -.3);
-    oval(ctx, colors.sunlit, x + 1, y - 2.7, 1 + noise(n + 3) * 2.8, 1.2, -.28);
-  }
-  // On the last dark stretch before dawn the canopy holds its own light.
-  ctx.globalAlpha *= colors.carriedLight;
-  const halo = ctx.createRadialGradient(-25, -86, 0, -25, -86, 42);
-  halo.addColorStop(0, '#ffefbc70');
-  halo.addColorStop(1, 'transparent');
-  ctx.fillStyle = halo;
-  ctx.fillRect(-67, -128, 84, 84);
-  for (let i = 0; i < 36; i++) {
-    const x = -48 + noise(i * 53) * 47;
-    const y = -93 + .019 * (x + 23) ** 2 + noise(i * 17) * 9;
-    oval(ctx, i % 3 ? '#e8d5a4cd' : '#fffbe1', x, y, 1.2 + noise(i) * 1.5, .86, -.3);
-  }
-  ctx.restore();
 }
 
 function eye(ctx, colors, open, stroke) {
@@ -288,22 +262,37 @@ function creature(ctx, colors, base, seconds) {
   ctx.restore();
 }
 
-let plate;
+let plate, hillside;
 const left = -272, top = -132, width = 513, height = 210, detail = 1.6;
 
-function paintIsland(base, world) {
+function layer(w, h) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * detail);
+  canvas.height = Math.ceil(h * detail);
+  return { canvas, ctx: canvas.getContext('2d') };
+}
+
+function paintIsland(base, world, motion) {
   const bloom = world.memory.bloom;
   const asleep = base.awake === 0;
-  const stamp = Math.floor(world.seconds * (asleep ? 6 : 24));
-  if (!plate) {
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(width * detail);
-    canvas.height = Math.ceil(height * detail);
-    plate = { canvas, ctx: canvas.getContext('2d') };
-  }
-  if (plate.stamp === stamp && plate.asleep === asleep) return plate.canvas;
+  const stamp = asleep && !bloom ? Math.floor(world.seconds * 6) * 4 : Math.floor(world.seconds * 24);
+  plate ??= layer(width, height);
+  if (plate.stamp === stamp && plate.asleep === asleep && plate.motion === motion) return plate.canvas;
   const { canvas, ctx } = plate;
-  const colors = palette(world);
+  // A pine tip moves a fraction of a pixel while the blossoms flutter.
+  // Keep the cliffs and their slower forest on a smaller reusable layer.
+  hillside ??= layer(360, 110);
+  const slow = Math.floor(world.seconds * 6);
+  if (hillside.stamp !== slow || hillside.motion !== motion) {
+    const paint = hillside.ctx;
+    hillside.colors = palette(world);
+    paint.setTransform(detail, 0, 0, detail, 190 * detail, 100 * detail);
+    paint.clearRect(-190, -100, 360, 110);
+    timber(paint, hillside.colors, sampleWind(world, base.position, .72) * motion, world.seconds);
+    hillside.stamp = slow;
+    hillside.motion = motion;
+  }
+  const colors = hillside.colors;
   ctx.setTransform(detail, 0, 0, detail, -left * detail, -top * detail);
   ctx.clearRect(left, top, width + 1, height + 1);
   if (base.awake > 0) {
@@ -312,9 +301,11 @@ function paintIsland(base, world) {
     creature(ctx, colors, base, world.seconds);
     ctx.restore();
   }
-  timber(ctx, colors, bloom);
+  ctx.drawImage(hillside.canvas, -190, -100, 360, 110);
+  if (bloom) drawBlossom(ctx, colors, world, motion, base.position);
   plate.stamp = stamp;
   plate.asleep = asleep;
+  plate.motion = motion;
   return canvas;
 }
 
@@ -411,7 +402,7 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
   const { x, y, lift, scale, awake, going, coming } = base;
   if (going || coming) wake(ctx, w, h, world, motion);
   if ((!going && !coming && !world.memory.ridge) || x - 272 * scale > w || x + 241 * scale < 0) return;
-  const canvas = paintIsland(base, world);
+  const canvas = paintIsland(base, world, motion);
   const time = world.seconds;
   const opacity = ctx.globalAlpha;
   ctx.save();
@@ -430,14 +421,21 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
   // Sample the silhouette from the very same frame for its broken reflection.
   const reflection = opacity * (.44 - .2 * world.wind - .18 * world.fog);
   const stretch = .56;
-  for (let i = 0; i < 23; i++) {
-    const s = i * (3 + awake * 1.5);
-    const delta = 3 + awake * 1.5;
-    const ripple = (2 + .21 * s) * Math.sin(i * 3.7 + time * 1.31) * motion;
-    ctx.globalAlpha = reflection * (1 - i / 23) ** 1.6;
+  // Include the highest blossoms even as the island rises. Flip each strip
+  // about the water plane, then break up the image with passing waves.
+  const extent = lift - top;
+  const strips = 36;
+  const delta = extent / strips;
+  ctx.save();
+  ctx.scale(1, -1);
+  for (let i = 0; i < strips; i++) {
+    const s = i * delta;
+    const ripple = (1.6 + .16 * s) * Math.sin(i * 3.7 + time * 1.31) * motion * (.38 + world.wind);
+    ctx.globalAlpha = reflection * (1 - i / strips) ** (1.04 + world.wind * 1.2);
     ctx.drawImage(canvas, 0, (lift - top - s - delta) * detail, canvas.width, delta * detail,
-      left + ripple, s * stretch, width, delta * stretch + .1);
+      left + ripple, -(s + delta) * stretch, width, delta * stretch + .1);
   }
+  ctx.restore();
   const light = .1 + world.daylight * .78 + world.moonlight * .13 + awake * world.night * .16;
   ctx.lineWidth = .84;
   ctx.strokeStyle = '#c3f3f6';

@@ -1,4 +1,4 @@
-import { cabinLayout } from '../camp.js?v=reverie-23';
+import { cabinLayout } from '../camp.js?v=reverie-24';
 import { foregroundFrame, shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { entryGeometry } from '../geometry/cabin.js?v=reverie-8';
 import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';

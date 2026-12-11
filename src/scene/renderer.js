@@ -1,4 +1,4 @@
-import { drawCamp } from './camp.js?v=reverie-23';
+import { drawCamp } from './camp.js?v=reverie-24';
 import { drawBirds, drawLife } from './fauna.js?v=reverie-23';
 import { drawRain } from './atmosphere.js?v=reverie-23';
 import { fragmentSource } from './sky.js?v=reverie-23';
@@ -12,12 +12,12 @@ import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-2';
 import { drawPelagic } from './dreams/pelagic.js?v=reverie-2';
 import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-2';
 import { drawLeaf } from './dreams/leaf.js?v=reverie-2';
-import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-1';
-import { waterLight } from './dreams/ridge.js?v=reverie-1';
-import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-1';
+import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-2';
+import { waterLight } from './dreams/ridge.js?v=reverie-2';
+import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-2';
 import { drawTimeSteps } from './dreams/steps.js?v=reverie-1';
 import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-1';
-import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-1';
+import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-2';
 
 
 const vertexSource = `

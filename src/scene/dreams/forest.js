@@ -1,9 +1,10 @@
 import { sampleWind, smooth } from '../../world/time.js?v=reverie-23';
 import { shoreGeometry, shoreComposition } from '../geometry/shore.js?v=reverie-8';
 import { cabinGeometry } from '../geometry/cabin.js?v=reverie-8';
-import { cabinLayout } from '../camp.js?v=reverie-23';
-import { seedOrigin } from './ridge.js?v=reverie-1';
-export { drawRidge } from './ridge.js?v=reverie-1';
+import { groundLights, lightAt, projectShadow } from '../lighting.js?v=reverie-23';
+import { cabinLayout } from '../camp.js?v=reverie-24';
+import { seedOrigin } from './ridge.js?v=reverie-2';
+export { drawRidge } from './ridge.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 const root = [435, 937];
@@ -138,58 +139,154 @@ function shade(ctx, world, motion) {
   ctx.drawImage(shadow.canvas, 0, 720);
 }
 
-function sprout(ctx, world, motion) {
-  const growth = world.memory.sprout;
-  if (!growth) return;
-  const { daylight, seconds, moonlight } = world;
-  const height = 42 * growth;
-  const wind = sampleWind(world, .31) * motion;
-  const sway = (Math.sin(seconds * 1.35) + .5 * Math.sin(seconds * .64)) * wind * 3;
-  ctx.save();
-  ctx.translate(...root);
-  ctx.globalAlpha *= smooth(0, .14, growth);
-  ctx.fillStyle = 'rgba(3,10,17,.48)';
-  ctx.beginPath(); ctx.ellipse(1, 0, 12 * growth, 2.5 * growth, 0, 0, TAU); ctx.fill();
-  ctx.globalAlpha *= .29 + daylight * .69 + moonlight * .13;
-  ctx.strokeStyle = '#afbe7b';
-  ctx.lineWidth = 1.9;
-  ctx.beginPath();
-  ctx.moveTo(0, 1);
-  ctx.quadraticCurveTo(-4, -height * .42, sway, -height);
-  ctx.stroke();
-  for (let i = 0; i < 5; i++) {
-    const v = .29 + .149 * i;
-    const direction = i % 2 ? 1 : -1;
-    const size = smooth(.06 + i * .14, .36 + i * .14, growth) * (1.25 - v * .47);
-    if (size < .001) continue;
+// Height on the stem, reach, rise, width and the start of unfurling.
+const leaves = [
+  [.12, -10, 4, 2.4, .05], [.20, 12, 7, 2.8, .12],
+  [.38, -9, 8, 2.2, .24], [.53, 7, 5, 1.8, .39], [.68, -4, 6, 1.3, .55],
+];
+
+function blossom(ctx, open, tint) {
+  const shade = tint([75, 85, 93], [201, 206, 189]);
+  const silk = tint([94, 107, 122], [237, 235, 215]);
+  const ivory = tint([121, 136, 148], [255, 252, 233]);
+  // The petals on the far side catch light above the foreshortened disc.
+  ctx.scale(.22 + open * .78, .41 + open * .31);
+  for (let i = 0; i < 11; i++) {
+    const angle = Math.PI + (i + .23 + .18 * random(i)) * TAU / 11;
+    const length = 4.7 + random(i + 15) * 1.3;
     ctx.save();
-    ctx.translate(-8 * v * (1 - v) + sway * v * v, -height * (v * .84 + v * v * .16));
-    ctx.scale(size * direction, size);
-    ctx.rotate(.13 * Math.sin(seconds * 1.27 + i) * wind);
+    ctx.rotate(angle);
+    ctx.fillStyle = i < 6 ? (i % 2 ? ivory : silk) : (i % 2 ? shade : silk);
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.quadraticCurveTo(3, -11, 15, -10.5);
-    ctx.quadraticCurveTo(13, 0, 0, 0);
-    ctx.fillStyle = i % 2 ? '#97b06b' : '#7d9853';
+    ctx.moveTo(.6, 0);
+    ctx.bezierCurveTo(2, -.4, length - .9, -2.1, length, -.4);
+    ctx.bezierCurveTo(length + .5, .9, length - 1.3, 1.9, .6, 0);
     ctx.fill();
-    ctx.lineWidth = .85;
-    ctx.strokeStyle = '#c4cb81';
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(6, -6, 14, -10); ctx.stroke();
     ctx.restore();
   }
-  const flower = smooth(.83, 1, growth);
-  if (flower > .001) {
-    ctx.translate(sway, -height);
-    ctx.rotate(sway * .15);
-    ctx.scale(flower, flower);
-    glow(ctx, 0, 0, 16, '#fff0c5', .31);
-    ctx.fillStyle = '#fff9dc';
-    for (let i = 0; i < 5; i++) {
-      ctx.rotate(TAU / 5);
-      ctx.beginPath(); ctx.ellipse(0, -3.7, 2.5, 4.2, 0, 0, TAU); ctx.fill();
-    }
-    ctx.fillStyle = '#f2b855';
-    ctx.beginPath(); ctx.arc(0, 0, 2.2, 0, TAU); ctx.fill();
+  ctx.fillStyle = tint([94, 77, 51], [191, 132, 45]);
+  ctx.beginPath(); ctx.arc(0, 0, 1.85, 0, TAU); ctx.fill();
+  ctx.fillStyle = tint([141, 125, 88], [255, 216, 119]);
+  ctx.beginPath(); ctx.arc(-.16, -.45, 1.45, 0, TAU); ctx.fill();
+}
+
+function flowerShadow(ctx, world, span, elbow, tip, height, growth) {
+  const fire = shoreComposition.fire;
+  const alpha = ctx.globalAlpha;
+  ctx.save();
+  ctx.beginPath();
+  for (const [x, y] of shoreComposition.points) ctx.lineTo(x, y);
+  ctx.lineTo(0, shoreComposition.height);
+  ctx.clip();
+  ctx.lineCap = 'round';
+  for (const source of groundLights(world, fire)) {
+    const light = lightAt(source, root[0], span);
+    const local = light.kind === 'fire';
+    const distance = Math.hypot(root[0] - fire.x, root[1] - fire.y);
+    const strength = local ? Math.max(0, 1 - distance / light.radius) ** 2 : 1;
+    ctx.globalAlpha = alpha * light.alpha * strength;
+    // Only the stem below the height of the flame can cast a fire shadow.
+    const cap = local ? Math.min(height, light.height * .43) : height;
+    const q = cap / height;
+    const end = projectShadow([root[0] + 2 * elbow * q * (1 - q) + tip * q * q, root[1], cap], light);
+    const mid = projectShadow([root[0] + elbow * q, root[1], cap * .5], light);
+    const ink = ctx.createLinearGradient(...root, ...end);
+    ink.addColorStop(0, '#041419e0');
+    ink.addColorStop(1, local ? '#04141900' : '#04141964');
+    ctx.strokeStyle = ctx.fillStyle = ink;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(...root);
+    ctx.quadraticCurveTo(...mid, ...end);
+    ctx.stroke();
+    if (growth < .78 || cap < height) continue;
+    ctx.beginPath();
+    ctx.ellipse(...end, 5 * smooth(.78, .92, growth), 1.65, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function sprout(ctx, world, motion, span) {
+  const growth = world.memory.sprout;
+  if (!growth) return;
+  const { daylight, seconds, moonlight = 0, coverage = 0 } = world;
+  const light = daylight * (1 - .16 * coverage) + moonlight * .26;
+  const tint = (night, day) => `rgb(${night.map((n, i) => Math.round(mix(n, day[i], light))).join(',')})`;
+  const moss = tint([22, 36, 34], [79, 106, 58]);
+  const green = tint([38, 52, 42], [122, 147, 74]);
+  const edge = tint([68, 72, 53], [180, 186, 106]);
+  const wind = sampleWind(world, root[0] / span) * motion;
+  const phase = seconds * 1.62 - root[0] * .018;
+  const bend = wind * (1.1 + Math.sin(phase) * 2.8 + Math.sin(seconds * .77) * 1.4);
+  const lag = wind * Math.sin(phase - .56);
+  const tip = (3.3 + bend) * growth;
+  const height = (32 - .015 * tip * tip) * growth;
+  const elbow = (-4.3 + .13 * bend) * growth;
+  ctx.save();
+  ctx.globalAlpha *= smooth(0, .14, growth);
+  flowerShadow(ctx, world, span, elbow, tip, height, growth);
+  ctx.translate(...root);
+  ctx.save();
+  ctx.scale(1, .28);
+  glow(ctx, -1, 1, 15 * growth, '#0c201c', .34);
+  ctx.restore();
+  const stem = ctx.createLinearGradient(0, 0, tip, -height);
+  stem.addColorStop(0, moss);
+  stem.addColorStop(.46, green);
+  stem.addColorStop(1, edge);
+  ctx.fillStyle = stem;
+  ctx.beginPath();
+  ctx.moveTo(-.8, 0);
+  ctx.quadraticCurveTo(elbow - .6, -height * .5, tip - .44, -height);
+  ctx.lineTo(tip + .44, -height);
+  ctx.quadraticCurveTo(elbow + .6, -height * .5, .8, 0);
+  ctx.fill();
+  for (const [v, reach, rise, width, start] of leaves) {
+    const size = smooth(start, start + .31, growth);
+    if (size < .001) continue;
+    ctx.save();
+    // Attach each leaf to the same quadratic even when a gust bends the stem.
+    ctx.translate(2 * elbow * v * (1 - v) + tip * v * v, -height * v);
+    ctx.rotate(.12 * wind * Math.sin(phase - v + reach * .2));
+    ctx.scale(size, size);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(.25 * reach, -rise, .62 * reach, -rise - width, reach, -rise);
+    ctx.quadraticCurveTo(reach * .44, -rise * .83, 0, 0);
+    ctx.fillStyle = reach < 0 ? green : edge;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(reach * .44, -rise * .83, reach, -rise);
+    ctx.quadraticCurveTo(reach * .55, -rise * .45 + width * .5, 0, 0);
+    ctx.fillStyle = reach < 0 ? moss : green;
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.save();
+  const spread = smooth(.02, .56, growth);
+  ctx.scale(spread, spread);
+  for (let i = 0; i < 13; i++) {
+    const x = (random(i + 73) - .5) * 17;
+    const y = random(i + 42) * 2;
+    const h = 3 + random(i + 84) * 9;
+    const dx = x * .73 + .29 * bend + .6 * wind * Math.sin(phase + i);
+    ctx.fillStyle = i % 4 === 0 ? green : moss;
+    ctx.beginPath();
+    ctx.moveTo(x - .55, y);
+    ctx.quadraticCurveTo(x + dx * .25 - .7, y - h * .74, x + dx, y - h);
+    ctx.quadraticCurveTo(x + dx * .25 + .55, y - h * .69, x + .55, y);
+    ctx.fill();
+  }
+  ctx.restore();
+  const bud = smooth(.78, .92, growth);
+  if (bud > .001) {
+    ctx.translate(tip, -height);
+    ctx.rotate(.14 + bend * .027 + lag * .11 + world.solarView[0] * daylight * .21 + world.rain * .28);
+    ctx.scale(bud, bud);
+    const opening = .39 + .61 * daylight * (1 - .63 * world.rain);
+    blossom(ctx, smooth(.86, 1, growth) * opening, tint);
   }
   ctx.restore();
 }
@@ -244,7 +341,7 @@ export function drawGrove(ctx, width, height, world, motion = 1) {
     shade(ctx, world, motion);
     ctx.restore();
   }
-  sprout(ctx, world, motion);
+  sprout(ctx, world, motion, width / frame.scale);
   ctx.restore();
   seed(ctx, width, height, frame, world, motion);
 }

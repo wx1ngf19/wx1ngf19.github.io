@@ -1,4 +1,4 @@
-import { createUniverse } from './scene/renderer.js?v=reverie-23';
+import { createUniverse } from './scene/renderer.js?v=reverie-24';
 import { createSoundtrack } from './audio/player.js?v=reverie-23';
 
 const root = document.documentElement;

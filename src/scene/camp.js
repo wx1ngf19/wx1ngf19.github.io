@@ -3,7 +3,7 @@ import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-23';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-1';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-2';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
 import { sampleWind } from '../world/time.js?v=reverie-23';
 
@@ -67,6 +67,8 @@ function conditions(world) {
     seconds: world.seconds ?? 0,
     phase: world.phase ?? 0,
     tide: clamp(world.tide ?? .5),
+    waves: world.waves,
+    solarView: world.solarView,
     weatherStory: world.weatherStory,
     dream: world.dream,
     skyLight: skyLight(world),
@@ -196,6 +198,61 @@ export function cabinLayout(width, height) {
   return lastCabinLayout;
 }
 
+// Grass grows in sheltered pockets. Each tuft follows the same gust front as
+// the pines, with the heavier seed heads trailing the tips of the blades.
+const tufts = [
+  [275, 30, 8], [295, 9, 12], [309, 13, 7], [326, 61, 6],
+  [386, 34, 7], [403, 40, 10], [415, 37, 6], [460, 81, 9],
+  [479, 22, 8], [492, 10, 15], [510, 12, 8], [552, 56, 12],
+  [573, 46, 7], [619, 17, 14], [633, 14, 10], [681, 12, 6],
+];
+
+function drawGrasses(ctx, terrain, world, time) {
+  const green = material([11, 24, 24], [74, 96, 60], world, .5);
+  const straw = material([24, 34, 32], [168, 158, 102], world, .65);
+  const shade = material([5, 14, 17], [38, 54, 43], world, .4);
+  const alpha = ctx.globalAlpha;
+  for (const [x, inset, h] of tufts) {
+    const y = terrain.groundAt(x) + inset;
+    const wind = windHere(world, x) * windDirection(world);
+    const phase = time * 1.63 - x * .027;
+    ctx.globalAlpha = alpha * .53;
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.fillStyle = layer ? green : shade;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const spread = Math.sin(i * 5.16 + x + layer * 1.3);
+        const height = h * (.68 + Math.cos(x + i * 1.85 + layer) * .29);
+        const sway = wind * (.38 + .24 * Math.sin(phase + spread));
+        const dx = (spread * .73 + sway) * height;
+        const px = x + spread * h * .78, py = y + layer + spread * 1.65;
+        ctx.moveTo(px - .85, py);
+        ctx.quadraticCurveTo(px + dx * .26 - 1, py - height * .72, px + dx, py - height);
+        ctx.quadraticCurveTo(px + dx * .26 + .35, py - height * .7, px + .6, py);
+      }
+      ctx.fill();
+    }
+    if (h < 12) continue;
+    ctx.globalAlpha = alpha * .59;
+    ctx.strokeStyle = straw;
+    ctx.fillStyle = straw;
+    ctx.lineWidth = .54;
+    for (let i = 0; i < 3; i++) {
+      const lean = (i - 1) * .52 + wind * (.25 + .27 * Math.sin(phase - .57 + i * .31));
+      const length = h * (1.15 + .21 * Math.cos(x + i * 4.1));
+      const px = x + 4 * (i - 1), tip = px + lean * length, top = y - length;
+      ctx.beginPath();
+      ctx.moveTo(px, y);
+      ctx.quadraticCurveTo(px + (tip - px) * .14, y - length * .68, tip, top);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(tip, top, .77, 2.34, Math.atan(lean * 2.5), 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = alpha;
+}
+
 function shore(ctx, terrain, x, y, size, flicker, world, time) {
   const { width, height, points, groundAt } = terrain;
   const earth = ctx.createLinearGradient(0, height * .80, 0, height);
@@ -226,15 +283,18 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
   ctx.strokeStyle = material([17, 28, 27], [88, 105, 69], world, .35);
   ctx.lineWidth = .7;
   ctx.globalAlpha *= .32;
+  ctx.beginPath();
   for (let index = 0; index < 147; index += 1) {
     const gx = ((index * .61803398875) % 1) * width * .52;
     const edge = groundAt(gx) + 9;
     const gy = edge + ((index * .41421356237) % 1) * Math.max(0, height - edge - 3);
     const bend = windHere(world, gx) * windDirection(world) * (1.3 + Math.sin(time * 1.24 - gx * .018));
-    ctx.beginPath(); ctx.moveTo(gx - 2, gy); ctx.lineTo(gx + bend, gy - 2.5);
-    ctx.moveTo(gx, gy); ctx.lineTo(gx + 3 + bend, gy - 1.5); ctx.stroke();
+    ctx.moveTo(gx - 2, gy); ctx.lineTo(gx + bend, gy - 2.5);
+    ctx.moveTo(gx, gy); ctx.lineTo(gx + 3 + bend, gy - 1.5);
   }
+  ctx.stroke();
   ctx.restore();
+  drawGrasses(ctx, terrain, world, time);
 }
 
 function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWidth) {
@@ -255,6 +315,7 @@ function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWi
   ctx.save();
   polygon(ctx, [...terrain.points, [0, terrain.height]]);
   ctx.clip();
+  const opacity = ctx.globalAlpha;
   for (const caster of casters) for (const light of lights) {
     if (caster.fire && light.kind === 'fire') continue;
     const falloff = light.kind === 'fire'
@@ -268,7 +329,7 @@ function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWi
     gradient.addColorStop(0, 'rgba(2, 11, 16, .85)');
     gradient.addColorStop(.78, 'rgba(2, 11, 16, .40)');
     gradient.addColorStop(1, 'rgba(2, 11, 16, 0)');
-    ctx.globalAlpha = light.alpha * falloff;
+    ctx.globalAlpha = opacity * light.alpha * falloff;
     polygon(ctx, points, gradient);
   }
   ctx.restore();
