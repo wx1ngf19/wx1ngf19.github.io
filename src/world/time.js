@@ -5,6 +5,7 @@ import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
 import { rainbowConditions } from './optics.js?v=reverie-2';
+import { createDreamClock } from './dreams.js?v=reverie-1';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;
@@ -12,6 +13,8 @@ export const DAY_SECONDS = 5 * 60 + 20;
 const EVOLUTION_SECONDS = 36 * 60;
 export const SEA_LEVEL = .205;
 const TAU = Math.PI * 2;
+const latitude = .70;
+const solarDeclination = days => -.36 * Math.cos(days * TAU / 27) + .045 * Math.sin(days * TAU / 17);
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const mod = (x, n) => ((x % n) + n) % n;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -48,6 +51,23 @@ function weatherAt(seconds) {
     * (.35 + weatherSignal(seconds, 37519, 290) * .65);
   return { character, coverage, humidity, rain };
 }
+
+// Re-evaluate declination at the estimated horizon crossing so the last
+// afternoon and the first dew follow the changing length of the day.
+function horizonCrossing(night, direction) {
+  let days = night + direction * .25;
+  for (let i = 0; i < 3; i++) {
+    const angle = Math.acos(Math.tan(latitude) * Math.tan(solarDeclination(days)));
+    days = night + direction * angle / TAU;
+  }
+  return days * DAY_SECONDS;
+}
+
+const dreamClock = createDreamClock(DAY_SECONDS, horizonCrossing, seconds => ({
+  ...weatherAt(seconds),
+  wind: weatherSignal(seconds, 52913, 510),
+  eclipse: solarEncounter(seconds / DAY_SECONDS, DAY_SECONDS).obscuration,
+}));
 
 // Rain leaves a slowly fading memory. Sampling the same preceding interval
 // makes a wet shore survive refreshes, without saving a visitor's local state.
@@ -91,12 +111,11 @@ export function projectEclipse(world, aspect) {
 }
 
 export function sampleWorld(now = Date.now()) {
-  const seconds = (now - WORLD_EPOCH) / 1000;
+  const { seconds, dream, bearing: starBearing } = dreamClock((now - WORLD_EPOCH) / 1000);
   const days = seconds / DAY_SECONDS;
   const phase = mod(days, 1);
   const hourAngle = (phase - .5) * TAU;
-  const latitude = .70;
-  const declination = -.36 * Math.cos(days * TAU / 27) + .045 * Math.sin(days * TAU / 17);
+  const declination = solarDeclination(days);
   const altitude = Math.asin(Math.sin(latitude) * Math.sin(declination) + Math.cos(latitude) * Math.cos(declination) * Math.cos(hourAngle));
   const solarDaylight = smooth(-.13, .18, altitude);
   const eclipse = solarEncounter(days, DAY_SECONDS);
@@ -108,8 +127,9 @@ export function sampleWorld(now = Date.now()) {
   const memory = weatherMemory(seconds, weather);
   const weatherStory = { arrival: memory.arrival, peak: memory.peak,
     clearing: memory.clearing, drip: memory.drip };
+  const wake = dream?.kind === 'whale' ? smooth(.79, .88, dream.progress) * (1 - smooth(.88, 1, dream.progress)) : 0;
   const wind = clamp(.13 + weatherSignal(seconds, 52913, 510) * .79
-    + memory.arrival * .08 + memory.peak * .08);
+    + memory.arrival * .08 + memory.peak * .08 + wake * .50);
   const gust = [-.35 + weatherSignal(seconds, 44149, 860) * 1.15,
     .60 + weatherSignal(seconds, 54139, 260) * .40, mod(seconds * .047, TAU),
     wind * (.35 + weatherSignal(seconds, 64997, 160) * .65)];
@@ -149,6 +169,10 @@ export function sampleWorld(now = Date.now()) {
   // Select the night's schedule at noon, while its lamps are fully extinguished.
   // This avoids a discontinuity in occupied-house lighting at midnight.
   const nightIndex = Math.floor(days + .5);
+  if (dream?.kind === 'whale') {
+    dream.strength *= daylight * (1 - smooth(.52, .91, coverage)) * (1 - fog);
+  }
+  const deepDream = ['embers', 'migration', 'ocean', 'mirror'].includes(dream?.kind) ? dream.strength : 0;
   const lampThreshold = -.11 - random(nightIndex, 61327) * .13;
   const houseLight = (1 - smooth(lampThreshold - .05, lampThreshold + .05, altitude)) * (.78 + weatherSignal(seconds, 98231, 310) * .22);
   const encounter = nightEncounter(days, nightIndex);
@@ -170,7 +194,7 @@ export function sampleWorld(now = Date.now()) {
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   const world = {
-    seconds, phase, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
+    seconds, phase, dream, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
     moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
     starLight: Math.max(night, eclipse.totality * .5),
@@ -178,8 +202,8 @@ export function sampleWorld(now = Date.now()) {
     // Night identities change at noon, hidden by daylight, and survive midnight.
     celestial: celestialProfile(eclipse.obscuration > .001 ? Math.floor(eclipse.center + .3) : nightIndex),
     fire: (1 - smooth(-.14, .065, altitude)) * (1 - rain * .82),
-    rain, aurora, nightCloud, seaGlow, rainbow: 0, lightning,
-    wonder: [encounter.kind, wonderStrength, encounter.seed, encounter.progress],
+    rain, aurora: aurora * (1 - deepDream), nightCloud, seaGlow, rainbow: 0, lightning,
+    wonder: [encounter.kind, wonderStrength * (1 - deepDream), encounter.seed, encounter.progress],
     wonderPose: encounter.pose,
     skyFlow: [Math.sin(skyPhase), Math.cos(skyPhase)],
     sun,

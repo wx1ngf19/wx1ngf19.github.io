@@ -1,10 +1,11 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-21';
-import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-21';
-import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-1';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-22';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-22';
+import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
 import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-1';
-import { sampleWind } from '../world/time.js?v=reverie-21';
+import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
+import { sampleWind } from '../world/time.js?v=reverie-22';
 
 const TAU = Math.PI * 2;
 
@@ -50,6 +51,7 @@ function conditions(world) {
     phase: world.phase ?? 0,
     tide: clamp(world.tide ?? .5),
     weatherStory: world.weatherStory,
+    dream: world.dream,
     gust: world.gust,
     dew: clamp(world.dew ?? 0),
     frost: clamp(world.frost ?? 0),
@@ -166,6 +168,7 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
   ctx.restore();
 
   drawWetGround(ctx, terrain, world, time);
+  if (world.dream?.kind === 'afternoon') drawAfternoonGround(ctx, cabinComposition, world.dream);
   // Low-contrast grass breaks up the clearing without a detached platform shape.
   ctx.strokeStyle = material([17, 28, 27], [88, 105, 69], world, .35);
   ctx.lineWidth = .7;
@@ -435,6 +438,7 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
     pine(ctx, tree.x, tree.base, tree.height, tree.phase, time, { ...weather, wind: windHere(weather, tree.x) }, tree.distant);
   }
   cabin(ctx, layout, weather, time);
+  if (weather.dream?.kind === 'afternoon') drawAfternoonFlight(ctx, layout, weather.dream);
   fire(ctx, x, y, size, time, flicker, { ...weather, wind: windHere(weather, x) });
   ctx.restore();
 }

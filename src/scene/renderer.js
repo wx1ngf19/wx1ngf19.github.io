@@ -1,12 +1,17 @@
-import { drawCamp } from './camp.js?v=reverie-21';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-21';
-import { drawRain } from './atmosphere.js?v=reverie-21';
-import { fragmentSource } from './sky.js?v=reverie-21';
+import { drawCamp } from './camp.js?v=reverie-22';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-22';
+import { drawRain } from './atmosphere.js?v=reverie-22';
+import { fragmentSource } from './sky.js?v=reverie-22';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-21';
+import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-22';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
 import { createConstellation } from './constellation.js?v=reverie-1';
 import { shoreGeometry } from './geometry/shore.js?v=reverie-8';
+import { drawWhale, whalePose } from './dreams/whale.js?v=reverie-1';
+import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-1';
+import { drawPelagic } from './dreams/pelagic.js?v=reverie-1';
+import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-1';
+import { drawLeaf } from './dreams/leaf.js?v=reverie-1';
 
 
 const vertexSource = `
@@ -61,6 +66,8 @@ function makeRenderer(canvas) {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uSolarView', 'uStory', 'uRainbow', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const dreamUniform = gl.getUniformLocation(program, 'uDream');
+  const whaleUniform = gl.getUniformLocation(program, 'uWhale');
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
@@ -115,6 +122,17 @@ function makeRenderer(canvas) {
       }
     },
     draw(time, pointer, ripple, drift, world, motion) {
+      const dream = world.dream;
+      const ocean = dream?.kind === 'ocean' ? dream.strength : 0;
+      const otherSky = dream?.kind === 'mirror' ? dream.strength : 0;
+      const veil = dream?.kind === 'migration' ? dream.strength * motion
+        : dream?.kind === 'embers' ? dream.strength * .86 : 0;
+      gl.uniform4f(dreamUniform, ocean, otherSky, veil, dream?.age ?? 0);
+      if (dream?.kind === 'whale') {
+        const { x, y, span, direction } = whalePose(viewportWidth, viewportHeight, dream);
+        gl.uniform4f(whaleUniform, (x + direction * span * .12 - viewportWidth / 2) / viewportHeight,
+          1 - y / viewportHeight, span / viewportHeight, dream.strength * motion);
+      } else gl.uniform4f(whaleUniform, 0, 0, 1, 0);
       gl.uniform1f(uniforms.uTime, time);
       gl.uniform2f(uniforms.uPointer, pointer.x, pointer.y);
       gl.uniform2f(uniforms.uDrift, drift.x, drift.y);
@@ -135,7 +153,7 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uWeather, world.coverage, world.fog, world.wind, world.humidity);
       gl.uniform2f(uniforms.uCloudOffset, ...world.cloudOffset);
       gl.uniform4f(uniforms.uCloudForm, ...world.cloudForm);
-      gl.uniform2f(uniforms.uGalaxy, world.galaxyAngle * motion, world.galaxySpin);
+      gl.uniform2f(uniforms.uGalaxy, world.galaxyAngle * motion + (motion > .5 ? world.starBearing : 0), world.galaxySpin);
       gl.uniform4f(uniforms.uCosmos, ...world.cosmos);
       const celestial = world.celestial || DEFAULT_NIGHT;
       gl.uniform4f(uniforms.uBand, ...celestial.band);
@@ -298,7 +316,11 @@ export function createUniverse(surface, starCanvas) {
     const pointerX = (pointer.x * .5 + .5) * width;
     const pointerY = (.5 - pointer.y * .5) * height;
     const celestial = world.celestial || DEFAULT_NIGHT;
-    const rotation = world.galaxyAngle * motionAmount + world.cosmos[0] + celestial.band[0];
+    const dream = world.dream;
+    const migration = dream?.kind === 'migration' && motionAmount > .5
+      ? migrationPath(context, width, height, dream) : null;
+    const rotation = world.galaxyAngle * motionAmount + (motionAmount > .5 ? world.starBearing : 0)
+      + world.cosmos[0] + celestial.band[0];
     const cos = Math.cos(rotation), sin = Math.sin(rotation);
     const centerY = height * (1 - celestial.band[3]);
     const lens = createWonderLens(world, width, height);
@@ -311,7 +333,9 @@ export function createUniverse(surface, starCanvas) {
       context.arc(lens.x, lens.y, lens.coreRadius, 0, Math.PI * 2);
       context.clip('evenodd');
     }
-    const starVisibility = (world.starLight ?? world.night) * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
+    const retreat = dream?.kind === 'embers' ? dream.strength * .67 : 0;
+    const starVisibility = (world.starLight ?? world.night) * (1 - retreat)
+      * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
     if (starVisibility > .001) for (const star of stars) {
       if (world.night < .01 && !star.prominent) continue;
       const depth = star.band ? 1 : .65 + star.depth * .35;
@@ -322,6 +346,7 @@ export function createUniverse(surface, starCanvas) {
       let x = ((movingX + 16) % (width + 32) + width + 32) % (width + 32) - 16;
       let y = centerY - sin * sx - cos * sy + pointer.y * height * .006
         - pointer.y * (star.depth - .5) * 4 + drift.y * height * depth;
+      if (migration) [x, y] = carryStar(migration, star, x, y);
       projectLensedStar(x, y, lens, lensedStar);
       [x, y] = lensedStar;
       if (y < 5 || y > height * 0.790) continue;
@@ -334,7 +359,7 @@ export function createUniverse(surface, starCanvas) {
       const distance = Math.hypot(x - pointerX, y - pointerY);
       const proximity = Math.abs(target.x) + Math.abs(target.y) > .005 && motionAmount > .5
         ? Math.max(0, 1 - distance / Math.min(115, width * .22)) : 0;
-      const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12);
+      const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12) * (migration?.visibility ?? 1);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
       const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
       const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35) * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5) * lensedStar[2];
@@ -394,9 +419,19 @@ export function createUniverse(surface, starCanvas) {
     }
 
     drawSkyMeteors(context, width, height, world, motionAmount, cloudAt);
+    if (dream?.kind === 'whale') {
+      context.save();
+      context.globalAlpha = motionAmount;
+      drawWhale(context, width, height, world, dream);
+      context.restore();
+    }
+    if (dream?.kind === 'embers') drawEmbers(context, width, height, world, dream);
+    if (dream?.kind === 'ocean' || dream?.kind === 'mirror') drawPelagic(context, width, height, dream, motionAmount);
     seaTouch.draw(context, width, height, time, world, motionAmount);
     drawBirds(context, width, height, world, motionAmount);
     drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount), world });
+    if (dream?.kind === 'embers') drawDew(context, width, height, world, dream);
+    if (dream?.kind === 'still') drawLeaf(context, width, height, world, dream);
     drawLife(context, width, height, world, motionAmount);
     drawRain(context, width, height, world, motionAmount);
   }

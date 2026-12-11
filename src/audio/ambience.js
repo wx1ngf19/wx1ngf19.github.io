@@ -1,4 +1,4 @@
-import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-21';
+import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-22';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -146,6 +146,8 @@ export function createAmbience(button) {
     if (!enabled || document.hidden || context.state !== 'running') return;
     const world = sampleWorld();
     const seconds = world.seconds;
+    const silence = world.dream?.silence ?? 0;
+    target(master.gain, .32 * (1 - silence), silence > 0 ? .23 : 1.1);
     // Listen from the same clearing as the trees and fire, while the distant
     // surf follows the wind front further out to sea. No independent gust LFO.
     const fit = Math.min(innerWidth / 1440, innerHeight / 1000);
@@ -192,7 +194,6 @@ export function createAmbience(button) {
       clearInterval(timer);
       update();
       timer = setInterval(update, 1000);
-      target(master.gain, .32, 1.1);
       show('on');
     } catch {
       if (current !== revision) return;

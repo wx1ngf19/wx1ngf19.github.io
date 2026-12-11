@@ -19,8 +19,11 @@ export function cabinLife(world) {
   const frontSleep = -.035 + random(nightIndex, 42119) * .115;
   const sideSleep = frontSleep + .045 + random(nightIndex, 93713) * .065;
   // Physical night, rather than perceived brightness, keeps a daytime eclipse unlit.
-  const available = clamp(world.houseLight ?? 0) * clamp(world.night ?? 0);
-  const front = available * (1 - smooth(frontSleep, frontSleep + .035, nightTime));
+  // The last scrap of daylight settles on the lower pane before the lamp wakes.
+  const arrival = world.dream?.kind === 'afternoon' ? smooth(.805, .91, world.dream.progress) : 1;
+  const available = clamp(world.houseLight ?? 0) * clamp(world.night ?? 0) * arrival;
+  const vigil = world.dream?.kind === 'ocean' ? world.dream.strength : 0;
+  const front = available * Math.max(vigil, 1 - smooth(frontSleep, frontSleep + .035, nightTime));
   const side = available * (1 - smooth(sideSleep, sideSleep + .045, nightTime))
     * (.28 + random(nightIndex, 38213) * .22);
   const curtain = Math.sin(seconds * .051 + random(nightIndex, 75133) * TAU)

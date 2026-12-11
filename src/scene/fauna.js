@@ -1,4 +1,4 @@
-import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-21';
+import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-22';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 import { voyageAt } from '../world/voyage.js?v=reverie-1';
 
