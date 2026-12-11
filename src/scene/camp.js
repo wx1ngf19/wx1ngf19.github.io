@@ -3,7 +3,7 @@ import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-23';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-2';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-3';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
 import { sampleWind } from '../world/time.js?v=reverie-23';
 
@@ -64,6 +64,9 @@ function conditions(world) {
     wetness: clamp(world.wetness ?? 0),
     rain: clamp(world.rain ?? 0),
     moonlight: clamp(world.moonlight ?? 0),
+    seaGlow: clamp(world.seaGlow ?? 0),
+    twilight: clamp(world.twilight ?? 0),
+    coverage: clamp(world.coverage ?? 0),
     seconds: world.seconds ?? 0,
     phase: world.phase ?? 0,
     tide: clamp(world.tide ?? .5),
@@ -547,7 +550,7 @@ function fire(ctx, x, y, size, time, flicker, world) {
 }
 
 /** CSS pixels and scene time in seconds; optional world values default to night. */
-export function drawCamp(context, { width, height, time = 0, world = {} }) {
+export function drawCamp(context, { width, height, time = 0, world = {}, motion = 1, coast }) {
   if (!context || width <= 0 || height <= 0) return;
   const ctx = context;
   const frame = foregroundFrame(width, height);
@@ -567,7 +570,7 @@ export function drawCamp(context, { width, height, time = 0, world = {} }) {
   glow(ctx, x, y - size * .4, size * 6.8, [[0, `rgba(231, 133, 54, ${.13 * flicker})`], [.35, 'rgba(186, 101, 37, .028)'], [1, 'rgba(186, 101, 37, 0)']]);
   ctx.restore();
 
-  drawTidalSecrets(ctx, terrain, weather, time);
+  drawTidalSecrets(ctx, terrain, weather, { width, height, frame, coast, motion });
   shore(ctx, terrain, x, y, size, flicker, weather, time);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather, width / frame.scale);

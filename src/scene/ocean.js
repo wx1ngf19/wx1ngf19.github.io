@@ -4,42 +4,50 @@ export const oceanSource = `
 vec3 ocean(vec2 p, float aspect, float depth) {
   float horizon = p.y + depth;
   float day = uWorld.x;
-  float swellStrength = clamp(uWind.y, 0.0, 1.0);
-
-  // Perspective compresses wavelengths toward the horizon. All clocks are
-  // shared, wrapped world phases, so neither a reload nor a visitor resets it.
-  vec2 water = vec2(p.x * 2.5 / (depth + 0.090), 0.56 / (depth + 0.034));
+  // Same projection and phase as sampleSea. Increasing phase advances the
+  // crest towards the viewer as the projected water distance decreases.
+  vec2 water = vec2(p.x * 2.3 / (depth + 0.13), 0.96 / (depth + 0.047));
   vec2 windHeading = vec2(cos(uWind.x), sin(uWind.x));
   vec2 screenPosition = vec2(p.x / aspect + 0.5, 1.0 - p.y);
   float gustSpace = dot(screenPosition - vec2(0.5, 0.75), windHeading) * 5.0;
   float front = pow(0.5 + 0.5 * cos(uWind.z - gustSpace), 4.0);
   float wind = clamp(uWeather.z * 0.72 + front * uWind.w * 0.40, 0.0, 1.0);
-  vec2 swellDirection = normalize(vec2(windHeading.x * 0.26, 1.0 + windHeading.y * 0.17));
-  vec2 shortDirection = normalize(vec2(windHeading.x * 0.46 - 0.12, 1.0 + windHeading.y * 0.24));
-  float broad = noise(water * vec2(0.21, 0.16) + uWaves.xy * 0.12);
-  float grain = noise(water * vec2(1.28, 0.70) + uWaves.zw * 0.22);
-  float group = 0.35 + 0.65 * noise(water * vec2(0.13, 0.10) + vec2(sin(uWind.z), cos(uWind.z)) * 0.55);
-  float roughness = clamp(0.17 + wind * 0.58 + front * uWind.w * 0.20, 0.0, 1.0);
+  float energy = min(1.0, uSea.x + 0.97 * wind) * (0.38 + 0.62 * uMotion);
+  float amplitude = 0.18 + 0.82 * energy;
+  float bend = sin(water.x * 0.91 + water.y * 0.31 + 0.72 * uWaves.x)
+    + 0.46 * sin(water.x * 1.83 - water.y * 0.39 + uWaves.w);
+  float phase = water.y * 3.14 + water.x * (0.47 + 0.41 * windHeading.y) + bend + uSea.y;
+  float crossPhase = water.y * 5.41 - water.x * (1.5 - 0.44 * windHeading.y) - 0.81 * bend + uSea.z;
+  float swell = sin(phase), crossing = sin(crossPhase);
+  float longSlope = cos(phase), crossSlope = cos(crossPhase);
+  float lift = amplitude * (0.69 * swell + 0.31 * crossing);
+  float breaker = energy * smoothstep(0.49, 0.97, 0.84 * swell + 0.16 * crossing);
+  float roughness = min(1.0, 0.10 + energy * 0.82 + uSkyFlow.x * 0.16);
 
-  float longAngle = dot(water, swellDirection) * 2.5 + broad * 2.2;
-  float crossingAngle = dot(water, vec2(-swellDirection.x * 0.8 + 0.10, 1.0)) * 1.61 + broad * 1.6;
-  float fineAngle = dot(water, shortDirection) * 7.4 + grain * 4.1;
-  float swell = sin(longAngle) * uWaves.y - cos(longAngle) * uWaves.x;
-  float crossing = sin(crossingAngle) * uWaves.w - cos(crossingAngle) * uWaves.z;
-  float small = sin(fineAngle) * uWaves.w - cos(fineAngle) * uWaves.z;
-  float longSlope = cos(longAngle) * uWaves.y + sin(longAngle) * uWaves.x;
-  float fineSlope = cos(fineAngle) * uWaves.w + sin(fineAngle) * uWaves.z;
+  // Short ripples ride up the face and compress along the lip. Filter out
+  // smaller wavelengths in the distance before they can turn into flicker.
+  vec2 skin = water + vec2(0.045 * crossSlope, 0.26 * lift + 0.06 * crossSlope);
+  float broad = noise(skin * vec2(1.25, 0.89) + uWaves.xy * 0.29);
+  float grain = noise(skin * vec2(4.8, 2.9) + uWaves.zw * 0.43);
+  float nearWater = smoothstep(0.002, 0.031, depth);
+  float detail = smoothstep(0.012, 0.082, depth);
+  float fineAngle = skin.y * 13.3 + skin.x * (2.8 + windHeading.y) + uSea.w
+    + (broad - 0.5) * 5.3 + (grain - 0.5) * 2.3;
+  float small = sin(fineAngle);
+  float fineSlope = cos(fineAngle);
+  vec2 capillary = vec2(skin.x * 14.2, skin.y * 9.7 + small * 0.37);
+  float fleck = noise(capillary + uWaves.zw * 0.73);
+  float facets = noise(vec2(skin.x * 36.0 + fineSlope, skin.y * 26.0 + 2.8 * grain)
+    + 1.35 * uWaves.xy);
+  float chop = (small * 0.55 + (fleck - 0.5) * 1.12 + (facets - 0.5) * detail * 0.79) * nearWater;
+  float slope = (0.65 * longSlope + 0.35 * crossSlope) * amplitude
+    + (fineSlope * 0.41 + chop * 0.39) * roughness * nearWater;
+  float lip = 0.78 * swell + 0.22 * crossing + (grain - 0.5) * 0.41 + 0.16 * chop;
+  float crest = smoothstep(0.61, 1.14, lip) * (0.14 + 0.86 * amplitude)
+    * mix(0.19, 1.0, nearWater);
+  float fine = smoothstep(0.49, 1.12, chop) * (0.21 + 0.79 * roughness);
 
-  float nearWater = smoothstep(0.004, 0.032, depth);
-  float packet = 0.48 + group * 0.52;
-  float broadCrest = pow(max(swell * 0.78 + crossing * 0.22, 0.0), 7.0);
-  float fineCrest = pow(max(small, 0.0), 17.0) * nearWater;
-  // Broken crest fragments avoid the regular luminous stripes of a wave grid.
-  float fragments = smoothstep(0.19, 0.81, grain * 0.68 + broad * 0.32);
-  float crest = broadCrest * packet * (0.16 + swellStrength * 0.30 + roughness * 0.42);
-  float fine = fineCrest * fragments * roughness;
-
-  vec3 color = mix(vec3(0.007, 0.020, 0.031), vec3(0.064, 0.205, 0.235), day);
+  vec3 color = mix(vec3(0.007, 0.020, 0.031), vec3(0.061, 0.236, 0.266), day);
   color += vec3(0.008, 0.017, 0.024) * uMoonlight;
   // A gust first makes a dark, rough patch on the water, before individual
   // short glints become visible inside it.
@@ -49,9 +57,9 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     // A compressed oblique view of the sky, perturbed by two wave scales.
     // The horizon remains pinned; there is no straight, moving mirror seam.
     float reflectionHeight = horizon + depth * (2.15 + roughness * 0.40);
-    vec2 bend = vec2((longSlope * swellDirection.x + fineSlope * 0.18) * (0.003 + depth * 0.060) / max(aspect, 0.35),
-      (swell * 0.58 + small * roughness * 0.27) * (0.003 + depth * 0.060));
-    vec2 reflectedUV = vec2(p.x / aspect + 0.5, reflectionHeight) + bend;
+    vec2 tilt = vec2((longSlope * 0.18 - crossSlope * 0.24 + chop * 0.45) * amplitude / max(aspect, 0.35),
+      slope + lift * 0.22) * (0.006 + depth * 0.29);
+    vec2 reflectedUV = vec2(p.x / aspect + 0.5, reflectionHeight) + tilt;
     float skyFloor = min(0.98, horizon + uReflectionTexelY * 1.5);
     reflectedUV = clamp(reflectedUV, vec2(0.002, skyFloor), vec2(0.998, 0.985));
     vec2 blur = vec2((grain - 0.5) * (0.008 + depth * 0.036) / max(aspect, 0.35),
@@ -61,16 +69,34 @@ vec3 ocean(vec2 p, float aspect, float depth) {
       vec2(0.002, skyFloor), vec2(0.998, 0.985))).rgb;
     vec3 reflected = mix(reflectionA, reflectionB, 0.34 + roughness * 0.20);
     float grazing = exp(-depth * 18.0);
-    float reflectionAmount = 0.24 + grazing * 0.32 + (1.0 - roughness) * 0.11;
+    float reflectionAmount = 0.24 + grazing * 0.32 + (1.0 - roughness) * 0.11
+      - 0.21 * slope * nearWater;
     // Absorption gives a quiet marine tint without inventing an aurora colour.
     reflected *= vec3(0.65, 0.80, 0.84);
-    color = mix(color, reflected, reflectionAmount);
+    color = mix(color, reflected, clamp(reflectionAmount, 0.055, 0.84));
     color += (reflected - color) * (crest + fine) * 0.15;
   }
 
-  float motion = 0.45 + uMotion * 0.55;
-  color += mix(vec3(0.034, 0.070, 0.092), vec3(0.105, 0.205, 0.225), day)
-    * (crest * 0.55 + fine * 0.18) * motion;
+  // The shaded face, translucent upper edge and whitecap are separate.
+  // Only the steepest portions break. Torn foam thins out behind the front.
+  float face = smoothstep(-0.04, 0.91, slope) * nearWater;
+  color *= 1.0 - face * 0.31 - max(-lift, 0.0) * 0.15;
+  color += mix(vec3(0.021, 0.068, 0.091), vec3(0.062, 0.252, 0.26), day)
+    * (crest * 0.69 + fine * 0.42 + max(0.0, lift) * 0.15) * (0.36 + 0.64 * uMotion);
+  float turbulence = grain * 0.42 + broad * 0.26 + fleck * 0.32;
+  float torn = smoothstep(0.44, 0.73, turbulence + 0.12 * chop);
+  float cap = smoothstep(0.49, 1.06, lip + 0.21 * (fleck - 0.5));
+  float lace = smoothstep(0.62, 0.96, small * 0.68 + 0.7 * grain) * torn;
+  float wake = smoothstep(0.35, 0.97, 0.78 * sin(phase - 0.8) + 0.22 * crossing);
+  float foam = (cap * torn * (0.36 + 0.64 * breaker) + 0.46 * wake * lace
+    + 0.32 * lace * energy) * smoothstep(0.26, 0.94, energy);
+  // Small holes and bright filaments trail down the back of a breaking wave.
+  float bubbles = smoothstep(0.33, 0.69, 0.61 * facets + 0.39 * fleck);
+  foam *= nearWater * (0.52 + detail * (0.08 + 0.72 * bubbles));
+  foam += 0.33 * detail * energy * breaker * bubbles * smoothstep(0.56, 0.85, fleck);
+  vec3 foamLight = mix(vec3(0.056, 0.108, 0.152) + uMoonlight * vec3(0.15, 0.20, 0.24),
+    vec3(0.81, 0.92, 0.91) * (1.0 - 0.26 * uWeather.x), day);
+  color = mix(color, foamLight + uWorld.z * vec3(0.17, 0.067, 0.028), min(0.91, foam));
 
   float sunX = (uSun.x - 0.5) * aspect + (broad - 0.5) * depth * 0.74;
   float reflection = exp(-square((p.x - sunX) / (0.016 + depth * 0.83)));
@@ -92,7 +118,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
 
   if (uPhenomena.z > 0.001) {
     float bloom = noise(water * vec2(0.18, 0.09) + uSkyFlow.zw * 0.3);
-    float livingFoam = (crest * 0.78 + fine * 0.72) * (0.12 + 0.88 * smoothstep(0.32, 0.67, bloom));
+    float livingFoam = (crest * 0.61 + fine * 0.52 + foam * 0.94) * (0.12 + 0.88 * smoothstep(0.32, 0.67, bloom));
     color += vec3(0.012, 0.27, 0.39) * livingFoam * uPhenomena.z * smoothstep(0.012, 0.10, depth);
   }
 

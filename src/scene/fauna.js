@@ -1,6 +1,7 @@
 import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-23';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 import { voyageAt } from '../world/voyage.js?v=reverie-1';
+import { sampleSea } from './sea-state.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 const mod = (x, n) => ((x % n) + n) % n;
@@ -107,7 +108,7 @@ function drawSkimmers(ctx, width, height, world, motion, visibility) {
   ctx.restore();
 }
 
-function drawShip(ctx, width, height, world) {
+function drawShip(ctx, width, height, world, motion = 1) {
   const visit = voyageAt(world.seconds);
   if (!visit.active || visit.fade < .001) return;
   const fog = world.fog ?? 0, rain = world.rain ?? 0;
@@ -116,11 +117,12 @@ function drawShip(ctx, width, height, world) {
   const fade = visit.fade * air;
   if (fade < .004) return;
   const x = visit.x * width;
-  const y = height * (1 - SEA_LEVEL + visit.depth);
+  const level = height * (1 - SEA_LEVEL + visit.depth);
   const scale = Math.max(.35, Math.min(1.1, width / 1250)) * (.64 + visit.approach * 1.35);
-  const wind = sampleWind(world, visit.x, 1 - SEA_LEVEL + visit.depth);
-  const bob = Math.sin(world.seconds * .47 + visit.phase) * .12 * scale * wind;
-  const roll = Math.sin(world.seconds * .36 + visit.phase) * .035 * wind;
+  const wave = sampleSea(world, x, level, width, height, motion);
+  const wind = wave.wind;
+  const y = level - wave.height * 1.25 * scale * motion;
+  const roll = -wave.slope * .11 * motion;
   const night = world.night ?? 0;
   const daylight = world.daylight ?? 0;
   // The same hull travels by day and night. Its mast is a distant silhouette;
@@ -131,7 +133,7 @@ function drawShip(ctx, width, height, world) {
   const tack = apparentWind / Math.sqrt(apparentWind * apparentWind + .10);
   const sailAlpha = fade * daylight * .29;
   ctx.save();
-  ctx.translate(x, y + bob);
+  ctx.translate(x, y);
   ctx.rotate(roll);
   ctx.scale(scale, scale);
   ctx.fillStyle = `rgba(29, 51, 54, ${hullAlpha})`;
@@ -150,7 +152,7 @@ function drawShip(ctx, width, height, world) {
   const shimmer = .82 + Math.sin(world.seconds * .73) * .11 + Math.sin(world.seconds * 1.71) * .07;
   ctx.save();
   const lightX = x - visit.direction * .85 * scale;
-  const lightY = y + bob - 1.35 * scale;
+  const lightY = y - 1.35 * scale;
   const glow = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, 3.0 * scale);
   glow.addColorStop(0, `rgba(234, 206, 152, ${lantern * .20})`);
   glow.addColorStop(1, 'rgba(234, 206, 152, 0)');
@@ -207,7 +209,7 @@ export function drawBirds(ctx, width, height, world, motion) {
     drawFlock(ctx, width, height, world, motion, visibility, departure);
     drawSkimmers(ctx, width, height, world, motion, visibility * (1 - world.fog * .8) * (1 - departure * .65));
   }
-  drawShip(ctx, width, height, world);
+  drawShip(ctx, width, height, world, motion);
 }
 
 // Fireflies stay in the forest's open understory, away from the cabin and fire.

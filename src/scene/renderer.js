@@ -1,7 +1,8 @@
-import { drawCamp } from './camp.js?v=reverie-24';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-23';
+import { drawCamp } from './camp.js?v=reverie-25';
+import { seaForcing } from './sea-state.js?v=reverie-1';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-24';
 import { drawRain } from './atmosphere.js?v=reverie-23';
-import { fragmentSource } from './sky.js?v=reverie-23';
+import { fragmentSource } from './sky.js?v=reverie-24';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
 import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-23';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
@@ -12,12 +13,12 @@ import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-2';
 import { drawPelagic } from './dreams/pelagic.js?v=reverie-2';
 import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-2';
 import { drawLeaf } from './dreams/leaf.js?v=reverie-2';
-import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-2';
-import { waterLight } from './dreams/ridge.js?v=reverie-2';
-import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-2';
+import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-3';
+import { waterLight } from './dreams/ridge.js?v=reverie-3';
+import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-3';
 import { drawTimeSteps } from './dreams/steps.js?v=reverie-1';
 import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-1';
-import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-2';
+import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-3';
 
 
 const vertexSource = `
@@ -76,6 +77,7 @@ function makeRenderer(canvas) {
   const fableUniform = gl.getUniformLocation(program, 'uFable');
   const storySeed = gl.getUniformLocation(program, 'uStorySeed');
   const waterSources = gl.getUniformLocation(program, 'uWaterSources');
+  const sea = gl.getUniformLocation(program, 'uSea');
   const whaleUniform = gl.getUniformLocation(program, 'uWhale');
   const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
   let pixelBudget = maxPixels;
@@ -180,6 +182,7 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uWonder, ...(world.wonder || [0, 0, 0, 0]));
       gl.uniform4f(uniforms.uWonderPose, ...(world.wonderPose || [0, 0, 0, 0]));
       gl.uniform4f(uniforms.uWaves, ...world.waves);
+      gl.uniform4f(sea, ...seaForcing(world));
       gl.uniform1f(uniforms.uMotion, motion);
       if (mirrorReady && (time - lastReflection >= .25 || Math.abs(world.seconds - lastWorldReflection) > 1)) {
         gl.bindTexture(gl.TEXTURE_2D, null);
@@ -472,7 +475,8 @@ export function createUniverse(surface, starCanvas) {
         context.scale(coast.scale, coast.scale);
         drawFarShore(context, width, height, world);
       }
-      drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount), world });
+      drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount),
+        world, motion: motionAmount, coast });
       drawGrove(context, width, height, world, motionAmount);
       context.restore();
       drawDeparture(context, width, height, world, motionAmount);

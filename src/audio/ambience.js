@@ -1,4 +1,7 @@
 import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-23';
+import { sampleSea } from '../scene/sea-state.js?v=reverie-1';
+import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-3';
+import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -154,15 +157,14 @@ export function createAmbience(button) {
     target(master.gain, .32 * (1 - silence), silence > 0 ? .23 : 1.1);
     // Listen from the same clearing as the trees and fire, while the distant
     // surf follows the wind front further out to sea. No independent gust LFO.
-    const fit = Math.min(innerWidth / 1440, innerHeight / 1000);
-    const clearingX = 1440 * .245 * fit / Math.max(1, innerWidth);
+    const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight);
+    const frame = foregroundFrame(width, height);
+    const clearingX = shoreComposition.fire.x * frame.scale / width;
     const wind = sampleWind(world, clearingX, 1);
-    const seaWind = sampleWind(world, .66, .73);
+    const sea = sampleSea(world, width * .66, height * .89, width, height);
     const rain = clamp(world.rain);
     const tide = clamp(world.tide ?? .5);
-    const swell = .5 + .5 * Math.sin(seconds * TAU / 10.6 + Math.sin(seconds * .041) * .7);
     const gust = clamp(world.gust?.[3] ?? wind);
-    const swellEnergy = .7 + clamp(world.gust?.[1] ?? 1) * .3;
     const dream = world.dream;
     const offshore = dream?.offshore ?? 0;
     const fold = dream?.kind === 'turn' ? dream.strength : 0;
@@ -171,16 +173,25 @@ export function createAmbience(button) {
     const leaving = dream?.kind === 'depart';
     const wake = leaving ? smooth(.08, .28, p) * (1 - smooth(.42, .73, p))
       : dream?.kind === 'return' ? smooth(.1, .43, p) * (1 - smooth(.65, .82, p)) : 0;
-    const wash = offshore * (.38 + .62 * (.5 + .5 * world.waves[2])) + wake * .83;
-    const surf = .054 + seaWind * .030 + swell * swellEnergy * (.026 + tide * .010);
-    target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow), .8);
-    target(layers.sea.frequency, 690 + seaWind * 440 + swell * 180 + offshore * 320 - fold * 340);
-    target(layers.wash.gain, wash * .045, .52);
-    target(layers.wash.frequency, 1500 + 1300 * wash);
+    // Listen to the same three impact points, with a soft decay after the
+    // front passes. Distant waves keep rolling when high tide covers the reef.
+    let rocks = 0;
+    if (tide < .32) for (const rock of tidalRockLayout(shoreComposition, tide)) {
+      const water = frame.y + rock.water * frame.scale;
+      const wave = sampleSea(world, rock.x * frame.scale, water, width, height);
+      rocks = Math.max(rocks, rock.exposure * (.79 * wave.crest + .33 * wave.surge));
+    }
+    const wash = offshore * (.38 + .62 * sea.surge) + wake * .83 + rocks * (1 - offshore) * (1 - fold) * .81;
+    const surf = .048 + sea.energy * .037 + (.5 + .5 * sea.height) * (.018 + tide * .011);
+    target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow), .55);
+    target(layers.sea.frequency, 680 + sea.energy * 460 + sea.crest * 245 + offshore * 320 - fold * 340, .35);
+    target(layers.wash.gain, wash * .045, .18);
+    target(layers.wash.frequency, 1500 + 1300 * wash, .2);
     if (layers.sea.pan) {
       target(layers.fire.pan, (clearingX - .5) * 1.3);
       target(layers.wash.pan, offshore ? .19 * Math.sin(seconds * .33)
-        : leaving ? .42 + .4 * p : -.8 + 1.42 * smooth(.05, .74, p));
+        : wake ? (leaving ? .42 + .4 * p : -.8 + 1.42 * smooth(.05, .74, p))
+          : (shoreComposition.width * .34 * frame.scale / width - .5) * 1.4);
       target(layers.sea.pan, .16 * (1 - offshore) + .37 * fold * Math.sin(p * TAU));
       target(layers.wind.pan, .32 * Math.sin(world.gust[0] + seconds * .17));
     }
@@ -217,7 +228,7 @@ export function createAmbience(button) {
       if (context.state !== 'running') throw new Error('Audio is suspended');
       clearInterval(timer);
       update();
-      timer = setInterval(update, 1000);
+      timer = setInterval(update, 180);
       show('on');
     } catch {
       if (current !== revision) return;

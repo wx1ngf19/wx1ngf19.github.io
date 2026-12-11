@@ -1,7 +1,8 @@
-import { cabinLayout } from '../camp.js?v=reverie-24';
+import { cabinLayout } from '../camp.js?v=reverie-25';
 import { foregroundFrame, shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { entryGeometry } from '../geometry/cabin.js?v=reverie-8';
-import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
+import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-23';
+import { sampleSea } from '../sea-state.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -153,27 +154,6 @@ function folds(ctx, detailed) {
   ctx.stroke();
   facet(ctx, '#896447', [[-18, -13], [-17.4, -11.6], [-16, -11], [-17.4, -10.4],
     [-18, -9], [-18.6, -10.4], [-20, -11], [-18.6, -11.6]]);
-}
-
-// Follow the two broad wave trains from ocean.js. Sample elevation and slope
-// separately so the keel rises through a crest just as the bow levels out.
-function surface(world, x, y, width, height) {
-  const depth = y / height + SEA_LEVEL - 1;
-  const wx = (x - width * .5) / height * 2.5 / (depth + .090);
-  const wy = .56 / (depth + .034);
-  const [a, b, c, d] = world.waves;
-  const [heading, swell] = world.gust;
-  const wind = sampleWind(world, x / width, y / height);
-  const dx = Math.cos(heading) * .26, dy = 1 + Math.sin(heading) * .17;
-  const norm = Math.hypot(dx, dy);
-  const main = (wx * dx + wy * dy) / norm * 2.5 + 1.1;
-  const cross = (wx * (.1 - .8 * dx / norm) + wy) * 1.61 + .8;
-  const rise = .72 * (b * Math.sin(main) - a * Math.cos(main))
-    + .28 * (d * Math.sin(cross) - c * Math.cos(cross));
-  const slope = .74 * (b * Math.cos(main) + a * Math.sin(main))
-    - .26 * (d * Math.cos(cross) + c * Math.sin(cross));
-  return { rise: -rise * (.018 + .015 * swell + .012 * wind),
-    roll: -slope * (.056 + .04 * wind) * Math.cos(heading), wind };
 }
 
 function skiff(ctx, x, y, size, angle, age, floating, wind) {
@@ -373,10 +353,10 @@ export function drawDeparture(ctx, width, height, world, motion) {
   // keeping the keel and the reflected folds below the vanishing point.
   const waterline = height * (1 - SEA_LEVEL + .037 + .054 * close);
   const baseline = mix(mix(cabin.y - 4 * cabin.scale, landing.y, fly) - lift, waterline, offshore);
-  const wave = floating > 0 ? surface(world, x, baseline, width, height) : null;
+  const wave = floating > 0 ? sampleSea(world, x, baseline, width, height, motion) : null;
   const opacity = passage(p, .027, .05, .895, .913);
-  const y = baseline + (wave?.rise ?? 0) * floating * scale * motion;
-  const angle = motion * ((wave?.roll ?? 0) * floating + .27 * Math.sin(fly * TAU) * Math.sin(age * .85));
+  const y = baseline - (wave?.height ?? 0) * .068 * floating * scale * motion;
+  const angle = motion * (-(wave?.slope ?? 0) * .14 * floating + .27 * Math.sin(fly * TAU) * Math.sin(age * .85));
   if (opacity > .001) {
     ctx.save();
     ctx.globalAlpha *= opacity;

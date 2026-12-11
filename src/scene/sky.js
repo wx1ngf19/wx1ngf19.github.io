@@ -3,7 +3,7 @@ import { atmosphereSource } from './atmosphere.js?v=reverie-23';
 import { daylightSource } from './daylight.js?v=reverie-23';
 import { wonderSource } from './wonders.js?v=reverie-1';
 import { weatherSource } from './weather.js?v=reverie-6';
-import { oceanSource } from './ocean.js?v=reverie-4';
+import { oceanSource } from './ocean.js?v=reverie-5';
 import { tideSource } from './dreams/tides.js?v=reverie-2';
 import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
 
@@ -20,7 +20,7 @@ uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
 uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
-uniform vec4 uSolarView;
+uniform vec4 uSolarView, uSea;
 uniform vec4 uDream, uWhale, uFable;
 uniform float uStorySeed;
 

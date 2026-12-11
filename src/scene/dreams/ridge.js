@@ -1,4 +1,5 @@
 import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
+import { sampleSea } from '../sea-state.js?v=reverie-1';
 import { blossomTip, drawBlossom } from './blossom.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
@@ -396,6 +397,85 @@ function wake(ctx, w, h, world, motion) {
   ctx.restore();
 }
 
+// The same few wave samples cut the silhouette and locate the foam. As the
+// rock lifts clear of the sea, the contact points spread along the animal.
+const ledges = [-166, -139, -96, -57, -7, 31, 76, 123, 150];
+function waterline(base, w, h, world, motion) {
+  const body = smooth(3, 18, base.lift);
+  return ledges.map(px => {
+    const x = px + body * (22 + px * .18);
+    const wave = sampleSea(world, base.x + x * base.scale, base.y, w, h, motion);
+    return { x, y: -2.6 * wave.height, wave };
+  });
+}
+
+function surf(ctx, shore, base, world, motion) {
+  const light = ctx.globalAlpha * (1 - .78 * world.fog) *
+    (.065 + .76 * world.daylight + .2 * world.moonlight + .14 * base.awake * world.night);
+  const windX = Math.cos(world.gust?.[0] ?? 0);
+  const rock = 1 - smooth(2, 8, base.lift);
+  for (let i = 0; i < shore.length; i++) {
+    const { x, y, wave } = shore[i];
+    const { crest, surge, wind } = wave;
+    const exposure = smooth(75, 166, -x * windX);
+    const wash = (.55 + .45 * exposure) * (.44 * crest + .32 * surge)
+      + base.awake * motion * (.14 + .1 * base.stroke);
+    if (light * wash < .004) continue;
+    // A short cap at impact, then separated flecks carried out by the wash.
+    const drift = windX * wind * surge * 8 - base.awake * motion * 8;
+    for (let j = 0; j < 6; j++) {
+      const n = i * 379 + j * 13;
+      const run = noise(n + 1) ** 2;
+      const dx = (noise(n + 2) - .5) * (14 + 17 * surge) + run * drift;
+      const dy = run * (1 + 6 * surge + base.awake * 7) + noise(n + 3) - .45;
+      ctx.globalAlpha = light * wash * (.45 + noise(n + 4) * .55) * (1 - .55 * run);
+      oval(ctx, '#c5e5e6', x + dx, y + dy, 1 + noise(n + 5) * (3 + 4 * surge),
+        .42 + .56 * crest * (1 - run), (noise(n + 6) - .5) * .18);
+    }
+    // Only the exposed basalt throws spray. As the crest subsides the
+    // lingering surge carries the droplets downwind and back to the water.
+    const spray = rock * exposure * motion * smooth(.32, .75, wind) * smooth(.22, .75, crest);
+    if (light * spray < .015) continue;
+    for (let j = 0; j < 9; j++) {
+      const n = i * 257 + j * 73;
+      const rise = (.25 + .75 * noise(n)) * 8 * spray;
+      const dx = (noise(n + 1) - .5) * 12 + windX * surge * wind * rise;
+      ctx.globalAlpha = light * spray * (.25 + .39 * noise(n + 2));
+      oval(ctx, '#d2eceb', x + dx, y - rise, .43 + noise(n + 3) * .6, .6);
+    }
+  }
+}
+
+function reflect(ctx, canvas, base, shore, w, h, world, motion) {
+  const stretch = .56, extent = base.lift - top;
+  const strips = 36, delta = extent / strips;
+  // Interpolate the swell through the flipped strips rather than resampling
+  // the whole wave field for each sliver of the reflection.
+  const middle = shore[Math.floor(shore.length / 2)];
+  const depth = [middle.wave];
+  const x = base.x + middle.x * base.scale;
+  for (let i = 1; i <= 3; i++) {
+    const y = base.y + extent * stretch * base.scale * i / 3;
+    depth.push(sampleSea(world, x, y, w, h, motion));
+  }
+  const opacity = ctx.globalAlpha * (.43 - .21 * depth[0].energy) * (1 - .65 * world.fog);
+  ctx.save();
+  ctx.scale(1, -1);
+  for (let i = 0; i < strips; i++) {
+    const t = i / strips, s = i * delta;
+    const k = Math.floor(3 * t), a = depth[k], b = depth[k + 1];
+    const swell = mix(a.height, b.height, 3 * t - k);
+    const crest = mix(a.crest, b.crest, 3 * t - k);
+    const chop = noise(i * 67) - .5;
+    const ripple = (1.4 + .18 * s) * (swell + chop * (a.energy + crest));
+    ctx.globalAlpha = opacity * (1 - t) ** (1.12 + a.energy * 1.4) *
+      (1 - .53 * crest) * (1 - Math.abs(chop) * a.energy);
+    ctx.drawImage(canvas, 0, (extent - s - delta) * detail, canvas.width, delta * detail,
+      left + ripple, -(s + delta) * stretch, width, delta * stretch * (1 - .32 * crest) + .1);
+  }
+  ctx.restore();
+}
+
 export function drawRidge(ctx, w, h, world, motion = 1) {
   if (!world.memory) return;
   const base = pose(w, h, world, motion);
@@ -403,52 +483,26 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
   if (going || coming) wake(ctx, w, h, world, motion);
   if ((!going && !coming && !world.memory.ridge) || x - 272 * scale > w || x + 241 * scale < 0) return;
   const canvas = paintIsland(base, world, motion);
-  const time = world.seconds;
-  const opacity = ctx.globalAlpha;
+  const shore = waterline(base, w, h, world, motion);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
+  reflect(ctx, canvas, base, shore, w, h, world, motion);
   ctx.save();
   ctx.beginPath();
-  ctx.rect(left, top - lift, width, lift - top);
+  ctx.moveTo(left, top - lift);
+  ctx.lineTo(left, 0);
+  for (const point of shore) ctx.lineTo(point.x, point.y);
+  ctx.lineTo(left + width, 0);
+  ctx.lineTo(left + width, top - lift);
+  ctx.closePath();
   ctx.clip();
   ctx.drawImage(canvas, left, top - lift, width, height);
   if (awake > 0) {
     ctx.translate(0, -lift);
-    falls(ctx, base, time, world.daylight + .18);
+    falls(ctx, base, world.seconds, world.daylight + .18);
   }
   ctx.restore();
-  // Sample the silhouette from the very same frame for its broken reflection.
-  const reflection = opacity * (.44 - .2 * world.wind - .18 * world.fog);
-  const stretch = .56;
-  // Include the highest blossoms even as the island rises. Flip each strip
-  // about the water plane, then break up the image with passing waves.
-  const extent = lift - top;
-  const strips = 36;
-  const delta = extent / strips;
-  ctx.save();
-  ctx.scale(1, -1);
-  for (let i = 0; i < strips; i++) {
-    const s = i * delta;
-    const ripple = (1.6 + .16 * s) * Math.sin(i * 3.7 + time * 1.31) * motion * (.38 + world.wind);
-    ctx.globalAlpha = reflection * (1 - i / strips) ** (1.04 + world.wind * 1.2);
-    ctx.drawImage(canvas, 0, (lift - top - s - delta) * detail, canvas.width, delta * detail,
-      left + ripple, -(s + delta) * stretch, width, delta * stretch + .1);
-  }
-  ctx.restore();
-  const light = .1 + world.daylight * .78 + world.moonlight * .13 + awake * world.night * .16;
-  ctx.lineWidth = .84;
-  ctx.strokeStyle = '#c3f3f6';
-  for (let i = 0; i < 48; i++) {
-    const q = ((noise(i * 751) + time * .115) % 1 + 1) % 1;
-    const u = noise(i * 31);
-    const px = mix(-169, 147, u) + awake * (u - .5) * 135 - 33 * q * awake;
-    const py = q * q * (5 + awake * 21) + noise(i + 465) * 2;
-    ctx.globalAlpha = opacity * light * (.37 + awake * .49) * Math.sin(q * Math.PI);
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.quadraticCurveTo(px - 7, py + 1, px - 11 - 21 * q, py);
-    ctx.stroke();
-  }
+  surf(ctx, shore, base, world, motion);
   ctx.restore();
 }
