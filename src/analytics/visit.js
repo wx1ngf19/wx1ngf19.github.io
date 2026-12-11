@@ -8,7 +8,8 @@ function record() {
     || navigator.doNotTrack === '1' || window.doNotTrack === '1') return;
   sent = true;
   document.removeEventListener('visibilitychange', record);
-  // One request per document load, with no cookies, identifiers or retry loop.
+  // Only the initial pageview counts towards the atlas. Older deployments
+  // still accept visits without advertising the separate overlap signal.
   void fetch(`${API_ORIGIN}/api/visit`, {
     method: 'POST',
     mode: 'cors',
@@ -16,6 +17,10 @@ function record() {
     cache: 'no-store',
     keepalive: true,
     referrerPolicy: 'no-referrer',
+  }).then(async response => {
+    if (response.headers.get('X-Reverie-Lantern') !== '1') return;
+    const { watchLantern } = await import('./lantern.js?v=atlas-1');
+    watchLantern();
   }).catch(() => {});
 }
 

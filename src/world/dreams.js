@@ -1,9 +1,12 @@
-// Assign one of each encounter to a suitable coast day. Four days in each
-// eleven are left empty. The whole calendar is recoverable from the epoch.
+// Three eleven-day chapters form a single story. Every encounter and its
+// aftermath can be reconstructed from the clock, even on a first visit.
 const SPAN = 11;
+const CYCLE = SPAN * 3;
 const durations = {
   migration: 72, ocean: 70, mirror: 64, embers: 76, whale: 62, afternoon: 48, still: 40,
+  depart: 72, return: 72, shade: 64, rift: 70, snow: 86, steps: 78, turn: 94,
 };
+const recurring = ['migration', 'ocean', 'mirror', 'embers', 'whale', 'afternoon', 'still'];
 
 function sample(index, salt) {
   let bits = Math.imul(index ^ salt, 0x45d9f3b);
@@ -26,48 +29,94 @@ function suspendedTime(age) {
 }
 
 export function createDreamClock(dayLength, crossing, forecast) {
-  let block, calendar, migration;
+  let cycle, calendar, migrations, traces;
 
-  function plan(firstNight) {
-    calendar = new Map();
-    for (const [kind, duration] of Object.entries(durations)) {
-      let best, score = -Infinity;
-      for (let night = firstNight; night < firstNight + SPAN; night++) {
-        if (calendar.has(night)) continue;
-        const seed = sample(night, 87121);
-        const midnight = night * dayLength;
-        let start = midnight - duration / 2 + (seed - .5) * 14;
-        if (kind === 'whale') start = midnight - dayLength / 2 - duration / 2 + (seed - .5) * 8;
-        if (kind === 'afternoon') start = crossing(night, -1) - 5;
-        if (kind === 'embers') start = crossing(night, 1) - duration - 7;
-        if (kind === 'ocean') start = midnight - 18 + seed * 5;
-        const { coverage, rain, wind, eclipse } = forecast(start + duration / 2);
-        const calm = kind === 'mirror' ? 1 - wind : 0;
-        const fit = sample(night, 13873 + duration) * .62 + calm - coverage - rain - eclipse;
-        if (fit > score) {
-          best = { kind, night, start, duration, seed };
-          score = fit;
-        }
+  function reserve(kind, first, last) {
+    let best, score = -Infinity;
+    for (let night = first; night <= last; night++) {
+      if (calendar.has(night)) continue;
+      const seed = sample(night, 87121);
+      const midnight = night * dayLength;
+      let duration = durations[kind];
+      let start = midnight - duration / 2 + (seed - .5) * 14;
+      if (['whale', 'shade', 'rift', 'depart'].includes(kind)) {
+        start = midnight - dayLength / 2 - duration / 2 + seed * 6;
       }
-      calendar.set(best.night, best);
-      if (kind === 'migration') migration = best;
+      if (kind === 'return') start = crossing(night, 1) - 52;
+      if (kind === 'afternoon') start = crossing(night, -1) - 5;
+      if (kind === 'steps') start = crossing(night, -1) - 33;
+      if (kind === 'embers') start = crossing(night, 1) - duration - 7;
+      if (kind === 'ocean') start = midnight - 18 + seed * 5;
+      if (kind === 'departure') {
+        start = crossing(night, -1) - 10;
+        duration = crossing(night, 1) + 10 - start;
+      }
+      const { coverage, rain, wind, eclipse } = forecast(start + duration / 2);
+      const calm = kind === 'mirror' || kind === 'steps' ? 1 - wind : 0;
+      const darkness = kind === 'snow' ? 2 * Math.cos(night * Math.PI / 6) : 0;
+      const fit = sample(night, 13873 + duration) * .62 + calm + darkness - coverage - rain - eclipse;
+      if (fit > score) {
+        best = { kind, night, start, duration, seed };
+        score = fit;
+      }
     }
+    calendar.set(best.night, best);
+    return best;
+  }
+
+  function plan(first) {
+    calendar = new Map();
+    migrations = [];
+    const away = reserve('depart', first + 1, first + 3);
+    const home = reserve('return', first + 5, first + 7);
+    const shade = reserve('shade', first + 8, first + 10);
+    const snow = reserve('snow', first + 11, first + 21);
+    reserve('steps', first + 11, first + 21);
+    reserve('rift', first + 11, first + 21);
+    const voyage = cycle % 8 === 0 ? reserve('departure', first + 22, first + 24) : null;
+    reserve('turn', first + 22, first + 32);
+    reserve('rift', first + 22, first + 32);
+    for (let start = first; start < first + CYCLE; start += SPAN) {
+      for (const kind of recurring) {
+        const event = reserve(kind, start, start + SPAN - 1);
+        if (kind === 'migration') migrations.push(event);
+      }
+    }
+    traces = { away, home, snow, voyage, thaw: crossing(snow.night, 1),
+      sprouting: crossing(shade.night + 2, 1), autumn: (first + 27) * dayLength };
+  }
+
+  function remember(seconds) {
+    const { away, home, snow, voyage, thaw, sprouting, autumn } = traces;
+    const phase = event => (seconds - event.start) / event.duration;
+    const growth = ease((seconds - sprouting) / (dayLength * 2));
+    const leaves = 1 - ease((seconds - autumn) / (dayLength * 3));
+    return {
+      ridge: 1 - ease(phase(away)) + ease(phase(home)),
+      bloom: ease((seconds - home.start + 20) / 20) * leaves,
+      seed: ease((phase(home) - .74) / .25) * (1 - growth),
+      sprout: growth * leaves,
+      frost: ease((phase(snow) - .67) / .28) * (1 - ease((seconds - thaw) / 22)),
+      shell: voyage ? ease((phase(voyage) - .935) / .04) * leaves : 0,
+    };
   }
 
   return function dreamClock(elapsed) {
     // The boundary falls between the last glint of dawn and the noon whale.
     const night = Math.floor(elapsed / dayLength + .62);
     const index = Math.floor(night / SPAN);
-    if (index !== block) {
-      block = index;
-      plan(index * SPAN);
+    const next = Math.floor(night / CYCLE);
+    if (next !== cycle) {
+      cycle = next;
+      plan(cycle * CYCLE);
     }
     // Each migration leaves the catalogue on a new bearing. Turn it while
     // the stars are gathered, then hold that bearing into the next cycle.
+    const migration = migrations[index - cycle * 3];
     const turn = ease(((elapsed - migration.start) / migration.duration - .42) / .16);
     const bearing = (index % 8 + turn) * Math.PI / 4;
     const event = calendar.get(night);
-    const clock = { seconds: elapsed, bearing, dream: null };
+    const clock = { seconds: elapsed, bearing, dream: null, memory: remember(elapsed) };
     if (!event) return clock;
     const age = elapsed - event.start;
     const { kind, duration } = event;
@@ -75,9 +124,12 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const progress = Math.min(1, age / duration);
     const strength = ease(progress / .17) * ease((1 - progress) / .19);
     const dream = { ...event, age, progress, strength };
+    // The view from the boat and the sound from shore track the same distance.
+    if (kind === 'departure') dream.offshore = ease((progress - .19) / .22) * ease((.90 - progress) / .18);
     if (kind === 'embers') dream.dew = ease((age - 61) / 15) * ease((103 - age) / 19);
     if (kind === 'still') {
       clock.seconds = event.start + suspendedTime(age);
+      clock.memory = remember(clock.seconds);
       dream.silence = ease(age / 4) * ease((18 - age) / 4);
     }
     clock.dream = dream;

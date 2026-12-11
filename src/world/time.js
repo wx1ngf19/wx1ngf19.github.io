@@ -5,7 +5,7 @@ import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
 import { rainbowConditions } from './optics.js?v=reverie-2';
-import { createDreamClock } from './dreams.js?v=reverie-1';
+import { createDreamClock } from './dreams.js?v=reverie-2';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;
@@ -111,7 +111,7 @@ export function projectEclipse(world, aspect) {
 }
 
 export function sampleWorld(now = Date.now()) {
-  const { seconds, dream, bearing: starBearing } = dreamClock((now - WORLD_EPOCH) / 1000);
+  const { seconds, dream, bearing: starBearing, memory: traces } = dreamClock((now - WORLD_EPOCH) / 1000);
   const days = seconds / DAY_SECONDS;
   const phase = mod(days, 1);
   const hourAngle = (phase - .5) * TAU;
@@ -123,7 +123,11 @@ export function sampleWorld(now = Date.now()) {
   const night = 1 - smooth(-.27, -.075, altitude);
   const twilight = Math.exp(-(((altitude + .025) / .18) ** 2));
   const weather = weatherAt(seconds);
-  const { character, coverage, humidity, rain } = weather;
+  const { character, humidity } = weather;
+  // A gap opens ahead of the lifted sky, then closes over the same weather.
+  const clearing = dream?.kind === 'rift' ? dream.strength : 0;
+  const coverage = weather.coverage * (1 - .74 * clearing);
+  const rain = weather.rain * (1 - clearing);
   const memory = weatherMemory(seconds, weather);
   const weatherStory = { arrival: memory.arrival, peak: memory.peak,
     clearing: memory.clearing, drip: memory.drip };
@@ -140,6 +144,7 @@ export function sampleWorld(now = Date.now()) {
   const moonAltitude = Math.asin(Math.sin(latitude) * Math.sin(-declination) + Math.cos(latitude) * Math.cos(declination) * Math.cos(moonHour));
   const moonPhase = .5 - .5 * Math.cos(lunarAngle);
   const moonlight = night * moonPhase ** 1.7 * smooth(-.015, .48, moonAltitude)
+    * (dream?.kind === 'snow' ? 1 - dream.strength : 1)
     * (1 - coverage * .66) * (1 - fog * .55);
   // Lunar and solar constituents drift in and out of phase. This is a small
   // fictional coast's response, not a tide prediction for a real location.
@@ -172,7 +177,8 @@ export function sampleWorld(now = Date.now()) {
   if (dream?.kind === 'whale') {
     dream.strength *= daylight * (1 - smooth(.52, .91, coverage)) * (1 - fog);
   }
-  const deepDream = ['embers', 'migration', 'ocean', 'mirror'].includes(dream?.kind) ? dream.strength : 0;
+  const deepDream = ['embers', 'migration', 'ocean', 'mirror', 'turn', 'snow', 'departure'].includes(dream?.kind)
+    ? dream.strength : 0;
   const lampThreshold = -.11 - random(nightIndex, 61327) * .13;
   const houseLight = (1 - smooth(lampThreshold - .05, lampThreshold + .05, altitude)) * (.78 + weatherSignal(seconds, 98231, 310) * .22);
   const encounter = nightEncounter(days, nightIndex);
@@ -194,7 +200,7 @@ export function sampleWorld(now = Date.now()) {
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   const world = {
-    seconds, phase, dream, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
+    seconds, phase, dream, memory: traces, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
     moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
     starLight: Math.max(night, eclipse.totality * .5),

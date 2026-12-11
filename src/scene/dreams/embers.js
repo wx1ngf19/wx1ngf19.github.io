@@ -1,5 +1,5 @@
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
-import { sampleWind, smooth } from '../../world/time.js?v=reverie-22';
+import { sampleWind, smooth } from '../../world/time.js?v=reverie-23';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, weight) => a + (b - a) * weight;

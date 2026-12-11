@@ -208,9 +208,13 @@ export function drawWhale(ctx, width, height, world, dream) {
   ctx.translate(x, y);
   ctx.scale(-direction * span / 960, span / 960);
   ctx.rotate(.10 * Math.cos(progress * Math.PI) + .05 * Math.sin(beat - .9));
+  paintWhale(ctx, beat, age);
+  ctx.restore();
+}
+
+export function paintWhale(ctx, beat, age) {
   wash(ctx, 2, -14, 537, 173, 'rgba(157,229,247,.22)');
   drawFlipper(ctx, beat, false);
   drawBody(ctx, beat, age);
   drawFlipper(ctx, beat, true);
-  ctx.restore();
 }

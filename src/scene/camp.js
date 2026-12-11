@@ -1,15 +1,32 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-22';
-import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-22';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-23';
+import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
 import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-1';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
-import { sampleWind } from '../world/time.js?v=reverie-22';
+import { sampleWind } from '../world/time.js?v=reverie-23';
 
 const TAU = Math.PI * 2;
 
 const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
+
+// Light falling from the active sky onto surfaces open to it. Walls in
+// shadow see only the diffuse component, wet needles and slate catch the rim.
+function skyLight(world) {
+  const { dream, daylight, moonlight, twilight, coverage, seconds } = world;
+  const tint = {
+    rift: [145, 178, 255], ocean: [135, 165, 255], turn: [136, 211, 232],
+    snow: [155, 215, 255], embers: [255, 171, 104], mirror: [244, 155, 112],
+    migration: [138, 195, 244], departure: [152, 184, 239],
+  }[dream?.kind];
+  const light = (twilight || 0) * .46 + (daylight || 0) * .26 + (moonlight || 0) * .18;
+  const clear = (1 - (coverage || 0) * .87) * (1 - (world.fog || 0));
+  const intensity = tint ? dream.strength * (.52 + .07 * Math.cos(seconds * .42)) : 0;
+  const color = tint ? blend([255, 212, 151], tint, dream.strength)
+    : blend([171, 217, 242], [255, 206, 135], clamp((twilight || 0) + (daylight || 0) * .64));
+  return { color, amount: (light * clear + intensity) * .75 };
+}
 
 function rgb(values) {
   return `rgb(${values.map(value => Math.round(clamp(value, 0, 255))).join(', ')})`;
@@ -52,6 +69,7 @@ function conditions(world) {
     tide: clamp(world.tide ?? .5),
     weatherStory: world.weatherStory,
     dream: world.dream,
+    skyLight: skyLight(world),
     gust: world.gust,
     dew: clamp(world.dew ?? 0),
     frost: clamp(world.frost ?? 0),
@@ -95,6 +113,9 @@ function pine(ctx, x, base, height, phase, time, world, distant = false) {
   const tone = distant ? material([12, 24, 29], [65, 91, 78], world, 1.3) : material([4, 12, 17], [33, 65, 44], world, .6);
   const trunk = distant ? material([17, 29, 32], [81, 87, 64], world, 1.3) : material([10, 20, 24], [78, 76, 52], world, .6);
   const branchLight = material([36, 39, 30], [74, 105, 62], world, .6, [80, 68, 39]);
+  const { color, amount } = world.skyLight;
+  const rim = rgb(color);
+  const strength = amount * (distant ? .35 : .74) * (.82 + .18 * Math.cos(phase + time * .23));
   polygon(ctx, [[x - height * .012, base], [x + sway, base - height], [x + height * .012, base]], trunk);
   for (let row = 0; row < 11; row += 1) {
     const down = .09 + row * .073;
@@ -103,16 +124,39 @@ function pine(ctx, x, base, height, phase, time, world, distant = false) {
     const tip = x + sway * (1 - down) ** 2;
     const uneven = Math.sin(row * 12.7 + phase) * .13;
     const flutter = Math.sin(time * 1.7 + row * .9 + phase) * height * .0018 * world.wind;
-    polygon(ctx, [
-      [tip, y - height * .065],
-      [tip - spread * (1 + uneven), y + height * .069 + flutter],
+    const right = tip + spread * (1.05 - uneven);
+    const left = tip - spread * (1 + uneven);
+    const crown = y - height * .065;
+    const end = y + height * .061 - flutter;
+    const points = [
+      [tip, crown],
+      [tip - spread * .58, y + flutter],
+      [tip - spread * .40, y - height * .007],
+      [left, y + height * .069 + flutter],
       [tip - spread * .38, y + height * .049],
       [tip - spread * .67, y + height * .088 + flutter],
       [tip, y + height * .045],
       [tip + spread * .91, y + height * .084 - flutter],
       [tip + spread * .50, y + height * .048],
-      [tip + spread * (1.05 - uneven), y + height * .061 - flutter],
-    ], tone);
+      [right, end],
+      [tip + spread * .48, y - height * .008],
+      [tip + spread * .62, y - flutter],
+    ];
+    polygon(ctx, points, tone);
+    if (strength > .006) {
+      ctx.save();
+      ctx.globalAlpha *= strength * (1 - down * .66);
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = .76;
+      ctx.beginPath();
+      ctx.moveTo(...points[9]);
+      ctx.lineTo(...points[10]);
+      if (row < 4) { ctx.moveTo(...points[11]); ctx.lineTo(...points[0]); }
+      ctx.stroke();
+      ctx.globalAlpha *= .23;
+      polygon(ctx, [points[9], points[10], [tip + spread * .48, end - height * .036]], rim);
+      ctx.restore();
+    }
     if (!distant && (row > 6 || world.daylight > .05)) {
       ctx.strokeStyle = branchLight;
       ctx.lineWidth = .65;
@@ -162,6 +206,15 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
 
   ctx.save();
   ctx.clip();
+  const bounce = world.skyLight;
+  if (bounce.amount > .006) {
+    ctx.save();
+    ctx.globalAlpha *= bounce.amount * (.48 + .32 * world.wetness);
+    const light = bounce.color.map(Math.round).join(',');
+    glow(ctx, x + 148 + 22 * Math.sin(time * .18), y - 71, 304,
+      [[0, `rgba(${light},.37)`], [.46, `rgba(${light},.17)`], [1, `rgba(${light},0)`]], .38);
+    ctx.restore();
+  }
   ctx.save();
   ctx.globalAlpha *= world.fire;
   glow(ctx, x, y + size * .2, size * 5.5, [[0, `rgba(214, 130, 58, ${.18 * flicker})`], [.45, 'rgba(161, 98, 45, .045)'], [1, 'rgba(161, 98, 45, 0)']], .38);
@@ -173,11 +226,11 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
   ctx.strokeStyle = material([17, 28, 27], [88, 105, 69], world, .35);
   ctx.lineWidth = .7;
   ctx.globalAlpha *= .32;
-  for (let index = 0; index < 75; index += 1) {
+  for (let index = 0; index < 147; index += 1) {
     const gx = ((index * .61803398875) % 1) * width * .52;
     const edge = groundAt(gx) + 9;
     const gy = edge + ((index * .41421356237) % 1) * Math.max(0, height - edge - 3);
-    const bend = windHere(world, gx) * windDirection(world) * 1.3;
+    const bend = windHere(world, gx) * windDirection(world) * (1.3 + Math.sin(time * 1.24 - gx * .018));
     ctx.beginPath(); ctx.moveTo(gx - 2, gy); ctx.lineTo(gx + bend, gy - 2.5);
     ctx.moveTo(gx, gy); ctx.lineTo(gx + 3 + bend, gy - 1.5); ctx.stroke();
   }
@@ -263,6 +316,11 @@ function cabin(ctx, { scale, x, y }, world, time) {
   polygon(ctx, house.facade, material([23, 32, 30], [108, 101, 75], world, .4));
   polygon(ctx, house.side, material([15, 27, 27], [72, 83, 68], world, .4));
   polygon(ctx, house.gable, material([27, 35, 31], [123, 111, 78], world, .4));
+  const shelter = ctx.createLinearGradient(0, -42, 0, -8);
+  shelter.addColorStop(0, 'rgba(4,10,18,.32)');
+  shelter.addColorStop(1, 'rgba(4,10,18,0)');
+  polygon(ctx, house.facade, shelter);
+  polygon(ctx, house.side, shelter);
   ctx.strokeStyle = material([11, 24, 25], [71, 79, 61], world, .4);
   ctx.lineWidth = .7;
   for (let row = 0; row < 5; row += 1) {
@@ -279,6 +337,26 @@ function cabin(ctx, { scale, x, y }, world, time) {
   polygon(ctx, house.roofSilhouette, material([13, 26, 30], [58, 77, 75], world, .4));
   polygon(ctx, house.roofLeft, material([18, 30, 33], [87, 102, 96], world, .4));
   polygon(ctx, house.roofRight, material([13, 26, 30], [58, 77, 75], world, .4));
+  ctx.save();
+  ctx.clip();
+  const { color, amount } = world.skyLight;
+  const reflected = color.map(Math.round).join(',');
+  const slate = ctx.createLinearGradient(0, -79, 0, -35);
+  slate.addColorStop(0, `rgba(${reflected},${amount * .71})`);
+  slate.addColorStop(.81, `rgba(${reflected},${amount * .10})`);
+  slate.addColorStop(1, 'rgba(0,10,16,.18)');
+  ctx.fillStyle = slate;
+  ctx.fillRect(-16, -80, 70, 50);
+  ctx.lineWidth = .38;
+  for (let i = 1; i < 9; i++) {
+    const t = i / 9;
+    const x = -14 + 35 * t, y = -68 + 31 * t;
+    ctx.strokeStyle = 'rgba(2,8,16,.34)';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 29, y - 11); ctx.stroke();
+    ctx.strokeStyle = `rgba(${reflected},${.055 + amount * .23})`;
+    ctx.beginPath(); ctx.moveTo(x, y + .4); ctx.lineTo(x + 29, y - 10.6); ctx.stroke();
+  }
+  ctx.restore();
   polygon(ctx, house.roofFrontEdge, material([20, 33, 34], [99, 114, 102], world, .4));
   polygon(ctx, house.roofSideEdge, material([7, 22, 26], [39, 60, 58], world, .4));
   ctx.strokeStyle = material([35, 48, 47], [137, 154, 137], world, .4);

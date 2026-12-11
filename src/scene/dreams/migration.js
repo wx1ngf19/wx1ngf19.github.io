@@ -1,4 +1,4 @@
-import { smooth } from '../../world/time.js?v=reverie-22';
+import { smooth } from '../../world/time.js?v=reverie-23';
 
 const TAU = 2 * Math.PI;
 

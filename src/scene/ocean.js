@@ -76,7 +76,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float reflection = exp(-square((p.x - sunX) / (0.016 + depth * 0.83)));
   vec2 solarSource = vec2((uSun.x - 0.5) * aspect, uSun.y);
   if (uSun.z > -0.08 && solarVisibility() > 0.001 && reflection > 0.001) {
-    color += sunlight() * reflection * (crest * 0.84 + fine * 0.28)
+    color += sunlight() * uWaterSources.x * reflection * (crest * 0.84 + fine * 0.28)
       * exp(-depth * 3.4) * smoothstep(-0.08, 0.12, uSun.z)
       * waterSourceVisibility(solarSource, depth) * solarVisibility() * (1.0 - uEclipse.w);
   }
@@ -84,7 +84,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float lunar = exp(-square((p.x - moonX) / (0.018 + depth * 0.72)));
   vec2 lunarSource = vec2((uMoon.x - 0.5) * aspect, uMoon.y);
   if (uWorld.y > 0.001 && uMoon.w > 0.0 && lunar > 0.001) {
-    color += vec3(0.23, 0.29, 0.30) * lunar * (crest * 0.61 + fine * 0.19)
+    color += vec3(0.23, 0.29, 0.30) * uWaterSources.y * lunar * (crest * 0.61 + fine * 0.19)
       * uWorld.y * sin(uMoon.w) * (0.5 - 0.5 * cos(uMoon.z))
       * waterSourceVisibility(lunarSource, depth);
   }

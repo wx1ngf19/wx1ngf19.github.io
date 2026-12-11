@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-22';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
 
 // Rain shafts can evaporate before reaching the sea; local fog can drift
 // beneath them while the rest of the coast stays clear. Eclipse and green-flash
@@ -24,9 +24,11 @@ vec3 remoteRain(vec3 color, vec2 p, float aspect) {
   // A local shower carries its own scalloped cloud bank. Even when the
   // large-scale cloud field is clear, every shaft has a visible parent cloud.
   // Reusing the column noise keeps that attachment continuous as it drifts.
-  float capHeight = base + 0.019 + column * 0.018;
-  float cap = exp(-square((p.y - capHeight) / (0.023 + broad * 0.017)));
-  cap *= sides * (0.65 + column * 0.35);
+  float capHeight = mix(base, ${SEA_LEVEL} + 0.169, 0.62) + 0.018 + column * 0.013;
+  vec2 billows = vec2(x * 6.0 + uCloudOffset.x, p.y * 49.0 + 12.3);
+  float shape = noise(billows) * 0.67 + noise(billows * 2.71) * 0.33;
+  float cap = exp(-square((p.y - capHeight) / (0.021 + shape * 0.027)));
+  cap *= sides * (0.41 + column * 0.24 + shape * 0.35);
   float underside = 1.0 - smoothstep(base - 0.006, base + 0.048, p.y);
   vec3 bankDay = mix(vec3(0.67, 0.72, 0.73), vec3(0.32, 0.42, 0.48), underside);
   vec3 bankNight = mix(vec3(0.039, 0.057, 0.076), vec3(0.022, 0.036, 0.052), underside);

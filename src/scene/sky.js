@@ -1,15 +1,17 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-22';
-import { atmosphereSource } from './atmosphere.js?v=reverie-22';
-import { daylightSource } from './daylight.js?v=reverie-22';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
+import { atmosphereSource } from './atmosphere.js?v=reverie-23';
+import { daylightSource } from './daylight.js?v=reverie-23';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-5';
-import { oceanSource } from './ocean.js?v=reverie-3';
-import { tideSource } from './dreams/tides.js?v=reverie-1';
+import { weatherSource } from './weather.js?v=reverie-6';
+import { oceanSource } from './ocean.js?v=reverie-4';
+import { tideSource } from './dreams/tides.js?v=reverie-2';
+import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
 varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
+uniform vec2 uWaterSources;
 uniform float uTime, uMotion;
 uniform vec3 uRipple, uSun;
 uniform vec4 uMoon, uWorld, uWeather, uWaves, uCosmos, uPhenomena, uSkyFlow, uCloudForm;
@@ -19,7 +21,8 @@ uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
 uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
 uniform vec4 uSolarView;
-uniform vec4 uDream, uWhale;
+uniform vec4 uDream, uWhale, uFable;
+uniform float uStorySeed;
 
 float hash(vec2 p) {
   vec2 cell = mod(p, 256.0);
@@ -43,6 +46,7 @@ float fbm(vec2 p) {
 mat2 rotation(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
 float square(float x) { return x * x; }
 ${tideSource}
+${firmamentSource}
 
 // A different remote system is framed each night. NASA's observed galaxy
 // classes inform these structures; this is artistic time, not rapid evolution
@@ -167,6 +171,7 @@ vec3 sky(vec2 p, float aspect) {
     color += deepSkyWonder(p, aspect) * stellarVisibility * (1.0 - uDream.z);
   }
 
+  if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
   color += atmosphericLight(p);
 
   // Chord distance is a smooth angular metric shared by glare and cloud light.
@@ -245,6 +250,9 @@ vec3 sky(vec2 p, float aspect) {
   cloudNight += vec3(0.024, 0.034, 0.042) * uMoonlight * (1.0 - shade * 0.6);
   cloudNight *= 0.88 + uCloudForm.w * 0.20 + max(0.0, sin(uMoon.w)) * (0.5 - 0.5 * cos(uMoon.z)) * 0.28;
   vec3 cloudColor = mix(cloudNight, cloudDay, day);
+  if (uFable.x > 0.001) {
+    cloudColor += vec3(0.13, 0.025, 0.19) * uFable.x * exp(-square((p.y - 0.59) * 5.8));
+  }
   cloudColor += tint * dusk * towardSun * (1.0 - shade) * 0.58;
   float cloudFlash = uSkyFlow.y * exp(-square((p.x - 0.36) * 2.4));
   cloudColor += vec3(0.40, 0.45, 0.57) * cloudFlash;
@@ -273,6 +281,11 @@ void main() {
   float aspect = uResolution.x / uResolution.y;
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
   float horizon = ${SEA_LEVEL};
+  float turn = smoothstep(0.0, 0.48, uFable.y);
+  if (turn >= 1.0) {
+    gl_FragColor = vec4(innerSea(p, aspect), 1.0);
+    return;
+  }
   vec3 color;
   if (uv.y >= horizon) color = sky(p, aspect);
   else {
@@ -283,6 +296,8 @@ void main() {
   if (uDream.x > 0.001 || (uDream.y > 0.001 && p.y < horizon)) {
     color = tidalDream(color, p, aspect);
   }
+  if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
+  if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);

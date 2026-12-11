@@ -1,4 +1,4 @@
-import { sampleWorld, sampleWind } from '../world/time.js?v=reverie-22';
+import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-23';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -99,9 +99,12 @@ export function createAmbience(button) {
       filter.Q.value = .4;
       const gain = context.createGain();
       gain.gain.value = 0;
-      source.connect(highpass).connect(filter).connect(gain).connect(master);
+      const pan = context.createStereoPanner?.();
+      source.connect(highpass).connect(filter).connect(gain);
+      if (pan) gain.connect(pan).connect(master);
+      else gain.connect(master);
       source.start(0, offset);
-      return { gain: gain.gain, frequency: filter.frequency };
+      return { gain: gain.gain, frequency: filter.frequency, pan: pan?.pan };
     }
 
     layers = {
@@ -109,6 +112,7 @@ export function createAmbience(button) {
       wind: layer(220, 1700, 1.7),
       rain: layer(300, 2200, 3.2),
       fire: layer(180, 2350, 4.6, fireBuffer),
+      wash: layer(450, 2600, 2.32),
     };
   }
 
@@ -159,12 +163,32 @@ export function createAmbience(button) {
     const swell = .5 + .5 * Math.sin(seconds * TAU / 10.6 + Math.sin(seconds * .041) * .7);
     const gust = clamp(world.gust?.[3] ?? wind);
     const swellEnergy = .7 + clamp(world.gust?.[1] ?? 1) * .3;
-    target(layers.sea.gain, .054 + seaWind * .030 + swell * swellEnergy * (.026 + tide * .010), .8);
-    target(layers.sea.frequency, 690 + seaWind * 440 + swell * 180);
-    target(layers.wind.gain, .014 + wind * (.055 + gust * .032));
+    const dream = world.dream;
+    const offshore = dream?.offshore ?? 0;
+    const fold = dream?.kind === 'turn' ? dream.strength : 0;
+    const snow = dream?.kind === 'snow' ? dream.strength : 0;
+    const p = dream?.progress ?? 0;
+    const leaving = dream?.kind === 'depart';
+    const wake = leaving ? smooth(.08, .28, p) * (1 - smooth(.42, .73, p))
+      : dream?.kind === 'return' ? smooth(.1, .43, p) * (1 - smooth(.65, .82, p)) : 0;
+    const wash = offshore * (.38 + .62 * (.5 + .5 * world.waves[2])) + wake * .83;
+    const surf = .054 + seaWind * .030 + swell * swellEnergy * (.026 + tide * .010);
+    target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow), .8);
+    target(layers.sea.frequency, 690 + seaWind * 440 + swell * 180 + offshore * 320 - fold * 340);
+    target(layers.wash.gain, wash * .045, .52);
+    target(layers.wash.frequency, 1500 + 1300 * wash);
+    if (layers.sea.pan) {
+      target(layers.fire.pan, (clearingX - .5) * 1.3);
+      target(layers.wash.pan, offshore ? .19 * Math.sin(seconds * .33)
+        : leaving ? .42 + .4 * p : -.8 + 1.42 * smooth(.05, .74, p));
+      target(layers.sea.pan, .16 * (1 - offshore) + .37 * fold * Math.sin(p * TAU));
+      target(layers.wind.pan, .32 * Math.sin(world.gust[0] + seconds * .17));
+    }
+    target(layers.wind.gain, (.014 + wind * (.055 + gust * .032)) * (1 - .67 * snow));
     target(layers.wind.frequency, 1100 + wind * 850);
     target(layers.rain.gain, rain * .105);
-    target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8));
+    target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8)
+      * (1 - offshore) ** 2 * (1 - fold * .94));
     const slot = Math.floor(seconds / 13);
     if (slot !== birdSlot) { birdSlot = slot; bird(world, slot); }
   }
