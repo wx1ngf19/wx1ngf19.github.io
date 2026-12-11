@@ -10,11 +10,14 @@ const schema = `CREATE TABLE IF NOT EXISTS visitor_regions (
   PRIMARY KEY (day, country, region)
 ) WITHOUT ROWID`;
 const ready = new WeakMap();
+const lanternSchema = `CREATE TABLE IF NOT EXISTS lantern (
+  slot INTEGER PRIMARY KEY, pulses INTEGER NOT NULL CHECK (pulses IN (1,2))
+)`;
 
 async function database(db) {
   if (!db) throw new Error('Missing DB binding');
   if (!ready.has(db)) {
-    const pending = db.prepare(schema).run().catch(error => {
+    const pending = db.batch([db.prepare(schema), db.prepare(lanternSchema)]).catch(error => {
       ready.delete(db);
       throw error;
     });
@@ -63,8 +66,31 @@ async function record(request, env) {
     .bind(dateAt(Date.now()), country, region, regionName).run();
   return new Response(null, {
     status: 204,
-    headers: { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'no-store' },
+    headers: {
+      'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'no-store',
+      'Access-Control-Expose-Headers': 'X-Reverie-Lantern', 'X-Reverie-Lantern': '1',
+    },
   });
+}
+
+// Each foreground browser sends at most one pulse per interval. Retain only
+// the overlap bit, never an IP, tab key, location or a list of visitors.
+async function lantern(request, env) {
+  if (request.headers.get('Origin') !== SITE) return reply({ error: 'Origin not allowed' }, 403);
+  const current = Math.floor(Date.now() / 15000);
+  const slot = Number(new URL(request.url).searchParams.get('slot'));
+  if (!Number.isSafeInteger(slot) || Math.abs(current - slot) > 1) {
+    return reply({ together: false }, 400, SITE);
+  }
+  const db = await database(env.DB);
+  const [, , result] = await db.batch([
+    db.prepare('DELETE FROM lantern WHERE slot < ?1').bind(current - 2),
+    db.prepare(`INSERT INTO lantern (slot, pulses) VALUES (?1, 1)
+      ON CONFLICT (slot) DO UPDATE SET pulses = 2 WHERE pulses = 1`).bind(slot),
+    db.prepare('SELECT 1 FROM lantern WHERE slot BETWEEN ?1 AND ?2 AND pulses = 2 LIMIT 1')
+      .bind(slot - 1, slot),
+  ]);
+  return reply({ together: result.results.length > 0 }, 200, SITE);
 }
 
 async function statistics(request, env, ctx) {
@@ -128,13 +154,16 @@ export default {
       if (pathname === '/api/visit') {
         return request.method === 'POST' ? await record(request, env) : reply({ error: 'Use POST' }, 405);
       }
+      if (pathname === '/api/lantern') {
+        return request.method === 'POST' ? await lantern(request, env) : reply({ error: 'Use POST' }, 405);
+      }
       if (pathname === '/api/regions') {
         return request.method === 'GET' ? await statistics(request, env, ctx) : reply({ error: 'Use GET' }, 405);
       }
       if ((pathname === '/' || pathname === '/api/health') && request.method === 'GET') {
         const db = await database(env.DB);
         const row = await db.prepare('SELECT 1 AS connected').first();
-        return reply({ ok: row?.connected === 1, service: 'reverie-atlas', version: 1 });
+        return reply({ ok: row?.connected === 1, service: 'reverie-atlas', version: 2 });
       }
       return reply({ error: 'Not found' }, 404);
     } catch {
