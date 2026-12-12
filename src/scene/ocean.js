@@ -56,7 +56,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   if (uReflectionReady > 0.5) {
     // A compressed oblique view of the sky, perturbed by two wave scales.
     // The horizon remains pinned; there is no straight, moving mirror seam.
-    float reflectionHeight = horizon + depth * (2.15 + roughness * 0.40);
+    float reflectionHeight = horizon + depth * (2.15 + roughness * 0.40 + uRings.x * 0.64);
     vec2 tilt = vec2((longSlope * 0.18 - crossSlope * 0.24 + chop * 0.45) * amplitude / max(aspect, 0.35),
       slope + lift * 0.22) * (0.006 + depth * 0.29);
     vec2 reflectedUV = vec2(p.x / aspect + 0.5, reflectionHeight) + tilt;
@@ -72,7 +72,8 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     float reflectionAmount = 0.24 + grazing * 0.32 + (1.0 - roughness) * 0.11
       - 0.21 * slope * nearWater;
     // Absorption gives a quiet marine tint without inventing an aurora colour.
-    reflected *= vec3(0.65, 0.80, 0.84);
+    reflected *= mix(vec3(0.65, 0.80, 0.84), vec3(0.92, 0.84, 0.89),
+      max(uWorld.z, uRings.x));
     color = mix(color, reflected, clamp(reflectionAmount, 0.055, 0.84));
     color += (reflected - color) * (crest + fine) * 0.15;
   }
@@ -100,9 +101,16 @@ vec3 ocean(vec2 p, float aspect, float depth) {
 
   float sunX = (uSun.x - 0.5) * aspect + (broad - 0.5) * depth * 0.74;
   float reflection = exp(-square((p.x - sunX) / (0.016 + depth * 0.83)));
+  // Fleeting, broken paths of reflected light follow the local facets.
+  // The narrow direct glints disappear before the diffuse colour of dusk.
+  float sliver = 1.0 - smoothstep(0.025, 0.19, abs(slope + 0.25 * lift + 0.14 * chop));
+  float glitter = sliver * smoothstep(0.49, 0.82, facets + 0.22 * fleck) * nearWater;
+  float ember = exp(-square((p.x - sunX) / (0.25 + depth * 1.70)));
+  float afterglow = uWorld.z * (1.0 - uEclipse.w) * (1.0 - 0.61 * uWeather.x);
+  color += vec3(0.40, 0.118, 0.082) * afterglow * ember * (0.13 + crest * 0.39 + glitter * 0.31);
   vec2 solarSource = vec2((uSun.x - 0.5) * aspect, uSun.y);
   if (uSun.z > -0.08 && solarVisibility() > 0.001 && reflection > 0.001) {
-    color += sunlight() * uWaterSources.x * reflection * (crest * 0.84 + fine * 0.28)
+    color += sunlight() * uWaterSources.x * reflection * (crest * 0.84 + fine * 0.28 + glitter * 1.17)
       * exp(-depth * 3.4) * smoothstep(-0.08, 0.12, uSun.z)
       * waterSourceVisibility(solarSource, depth) * solarVisibility() * (1.0 - uEclipse.w);
   }
@@ -110,8 +118,8 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float lunar = exp(-square((p.x - moonX) / (0.018 + depth * 0.72)));
   vec2 lunarSource = vec2((uMoon.x - 0.5) * aspect, uMoon.y);
   if (uWorld.y > 0.001 && uMoon.w > 0.0 && lunar > 0.001) {
-    color += vec3(0.23, 0.29, 0.30) * uWaterSources.y * lunar * (crest * 0.61 + fine * 0.19)
-      * uWorld.y * sin(uMoon.w) * (0.5 - 0.5 * cos(uMoon.z))
+    color += vec3(0.34, 0.43, 0.51) * uWaterSources.y * lunar * (crest * 0.64 + fine * 0.29 + glitter * 0.9)
+      * uWorld.y * sqrt(sin(uMoon.w)) * (0.5 - 0.5 * cos(uMoon.z))
       * waterSourceVisibility(lunarSource, depth);
   }
   color += vec3(0.23, 0.105, 0.050) * uWorld.z * exp(-depth * 4.0) * 0.20 * (1.0 - uEclipse.w);

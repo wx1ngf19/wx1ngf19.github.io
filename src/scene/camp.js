@@ -1,6 +1,6 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-23';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-24';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
 import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-3';
@@ -350,6 +350,21 @@ function cabin(ctx, { scale, x, y }, world, time) {
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
+  if (life.front > .01) {
+    // A warm patch on the grass, interrupted by the window mullion.
+    ctx.save();
+    ctx.globalAlpha *= life.front * .29;
+    const light = ctx.createLinearGradient(0, 4, 0, 22);
+    light.addColorStop(0, '#ffb44c');
+    light.addColorStop(.46, '#f9ab497a');
+    light.addColorStop(1, '#bd6f2100');
+    const offset = life.lamp * 1.7;
+    for (const left of [-37, -24]) {
+      polygon(ctx, [[left, 4], [left + 11, 4], [left + 8 + offset, 22], [left - 5 + offset, 22]], light);
+    }
+    ctx.restore();
+  }
+
   // Contact follows the foundation's actual edges, rather than a detached oval.
   polygon(ctx, [[-49, 3], [18, 3], [51, -9], [51, -4], [19, 8], [-49, 8]],
     material([5, 13, 16], [46, 59, 43], world, .3));
@@ -511,31 +526,45 @@ function fire(ctx, x, y, size, time, flicker, world) {
     ctx.beginPath(); ctx.arc(Math.sin(index * 12.3) * .35, .06 + Math.cos(index * 7.4) * .10, .035 + index % 2 * .013, 0, TAU); ctx.fill();
   }
 
-  const lean = wind + Math.sin(time * 4.6) * .07;
-  const curl = Math.sin(time * 6.1 + .8) * .08;
-  const tall = 1.46 * flicker + Math.sin(time * 3.4) * .09;
-  const flame = ctx.createLinearGradient(0, -1.6, 0, .2);
-  flame.addColorStop(0, '#e5a75b'); flame.addColorStop(.5, '#ed8b3c'); flame.addColorStop(1, '#b94c25');
-  ctx.save();
-  ctx.globalAlpha *= world.fire;
-  ctx.scale(1, .25 + .75 * Math.sqrt(world.fire));
-  ctx.fillStyle = flame;
-  ctx.beginPath();
-  ctx.moveTo(-.37, .10);
-  ctx.bezierCurveTo(-.76 + curl, -.29, -.09 - lean, -.83, -.16 + lean * 1.7, -tall);
-  ctx.bezierCurveTo(.20 + lean, -1.05, .01 + curl, -.78, .23 + curl, -.61);
-  ctx.bezierCurveTo(.43, -.79, .41 + lean, -1.03, .42 + lean * 1.4, -1.01 - curl);
-  ctx.bezierCurveTo(.72 - curl, -.36, .58, .03, .24, .14);
-  ctx.closePath(); ctx.fill();
-
-  ctx.fillStyle = '#ffd183';
-  ctx.beginPath(); ctx.moveTo(-.17, .10);
-  ctx.bezierCurveTo(-.40 - curl * .5, -.16, .04 + lean * .5, -.45, -.015 + lean, -.92 * flicker);
-  ctx.bezierCurveTo(.28 + curl, -.59, .07, -.37, .27, -.15);
-  ctx.quadraticCurveTo(.35, .09, -.17, .10); ctx.fill();
-  ctx.fillStyle = '#ffe9b2';
-  ctx.beginPath(); ctx.moveTo(-.065, .10); ctx.quadraticCurveTo(-.19, -.1, .04 + lean * .4, -.40 * flicker); ctx.quadraticCurveTo(.04, -.12, .16, .09); ctx.closePath(); ctx.fill();
-  ctx.restore();
+  // Each tongue rises from a fixed coal. The tip carries the older,
+  // wind-bent part of the flame, while the root is sheltered by the stone.
+  if (world.fire > .002) {
+    ctx.save();
+    ctx.globalAlpha *= world.fire;
+    ctx.scale(1, .23 + .77 * Math.sqrt(world.fire));
+    const gust = .18 * Math.sin(time * 2.1) + .095 * Math.sin(time * 3.8);
+    const lean = wind * 1.45 + gust * (.38 + world.wind);
+    glow(ctx, lean * .62, -.47, 1.72, [[0, 'rgba(255,169,59,.46)'],
+      [.38, 'rgba(255,99,31,.21)'], [1, 'rgba(255,102,27,0)']], .88);
+    const flame = ctx.createLinearGradient(0, .08, 0, -1.6);
+    flame.addColorStop(0, '#ff942e');
+    flame.addColorStop(.26, '#ffbc51');
+    flame.addColorStop(.59, '#ff7823');
+    flame.addColorStop(1, 'rgba(255,121,42,.16)');
+    const heat = ctx.createLinearGradient(0, .11, 0, -.91);
+    heat.addColorStop(0, '#fff9d5');
+    heat.addColorStop(.38, '#ffe188');
+    heat.addColorStop(1, 'rgba(255,193,63,.03)');
+    for (let i = 0; i < 7; i++) {
+      const beat = time * (4.5 + .41 * i) + i * 2.41;
+      const root = [.30, -.32, -.13, .09, -.19, .16, -.03][i];
+      const reach = [.82, .69, 1.37, 1.06, .61, .48, .9][i] * flicker
+        * (1 + .19 * Math.sin(beat) + .11 * Math.cos(beat * 1.47));
+      const waist = .13 * Math.sin(beat - .68) + lean * .46;
+      const tip = (lean + .19 * Math.sin(beat - 1.94)) * reach;
+      const breadth = i < 4 ? .23 : .14;
+      ctx.fillStyle = i < 4 ? flame : heat;
+      ctx.beginPath();
+      ctx.moveTo(root - breadth * .70, .10);
+      ctx.bezierCurveTo(root - breadth * 1.6, -.24 * reach, root + waist - .04, -.48 * reach,
+        root + tip, -reach);
+      ctx.bezierCurveTo(root + waist + breadth * .43, -.60 * reach,
+        root + breadth * 1.43, -.17 * reach, root + breadth * .58, .11);
+      ctx.fill();
+    }
+    glow(ctx, 0, .04, 1.12, [[0, '#fffdd1de'], [.31, '#ffb63394'], [1, '#f4721300']], .33);
+    ctx.restore();
+  }
 
   [[-.65, .37, .29, .15], [-.08, .47, .34, .18], [.52, .39, .29, .17]].forEach(([dx, dy, rx, ry]) => stone(dx, dy, rx, ry, true));
   for (let index = 0; index < 12; index += 1) {

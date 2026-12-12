@@ -26,32 +26,59 @@ export function shoalStrength(world) {
     * smooth(-35, -22, t) * (1 - smooth(19, 35, t));
 }
 
-// The two reaches of the current are a single continuous hairpin. Its narrow
-// end turns around the outermost basalt tooth, even when it is submerged.
+// The spine flexes before the tail follows. The same pose guides the fish
+// and the shadow, even when the window is much wider than the water is deep.
+function passageAt(sea, t, motion) {
+  const { turnX, span, horizon, depth } = sea;
+  const phase = (t - 5) * .32;
+  const beat = .81 * t;
+  return {
+    strength: smooth(-6, 2, t) * (1 - smooth(9, 16, t)) * smooth(.4, 1, motion),
+    x: turnX + span * (.52 - (t - 5) * .056),
+    y: horizon + depth * (.55 + .028 * Math.sin(phase)),
+    length: Math.min(span, 4.8 * depth),
+    girth: Math.min(depth, .34 * span),
+    pitch: -.15 * Math.cos(phase),
+    bend: .047 * Math.sin(beat),
+    tail: .105 * Math.sin(beat - .93),
+    tips: .13 * Math.sin(beat - 1.54),
+  };
+}
+
+// Each lane takes a slightly different radius around the outer basalt tooth.
 function current(sea, u, t, lane, drift) {
-  const { turnX, turnY, bend, span, horizon, depth, scale, seed, shadow, passage } = sea;
+  const { turnX, turnY, bend, span, horizon, depth, scale, seed, shadow } = sea;
   const distance = Math.sqrt(u * u + bend * bend);
   const side = u / distance;
-  const x = turnX + (distance - bend) * span;
   const open = smooth(0, .34, Math.abs(u));
+  const x = turnX + (distance - bend) * span - scale * (1 - open) * (13 * lane + 5 * drift);
   const near = .5 + .5 * side;
   const curl = Math.sin(u * 10 - t * .16 + seed);
   const meander = .5 + .179 * side + (.087 + .044 * near) * curl
     + .041 * Math.sin(u * 17 + t * .31);
   const fork = smooth(.12, .34, u) * (1 - smooth(.4, .78, u));
-  const branch = lane > 0 ? 1 : -1;
-  const width = mix(6 * scale, depth * (.056 + .048 * near), open);
+  const branch = lane / (.19 + Math.abs(lane));
+  const width = mix(10 * scale, depth * (.078 + .042 * near), open);
   let y = mix(turnY + side * 18 * scale, horizon + meander * depth, open)
-    + width * (lane * (1 + .29 * curl) + .16 * drift + branch * fork * (.62 + .36 * curl));
+    + width * (lane * (1 + .29 * curl) + .24 * drift + branch * fork * (.54 + .34 * curl));
 
-  // The pressure front travels ahead of the animal. Surprised fish peel
-  // away in different directions, then close the long gap behind its tail.
-  const q = (x - shadow) / span;
-  const startle = passage * smooth(-.43, -.18, q) * (1 - smooth(.07, .6, q)) * open;
-  const scatter = startle * (.74 + .26 * drift);
-  const edge = horizon + depth * (.593 - .14 * q + branch * (.189 + .09 * Math.abs(lane)));
-  y += startle * (edge - y) + depth * scatter * (.09 * drift - .075 * (1 - near));
-  return { x, y, near, scatter };
+  // The two schools keep to opposite flanks. The pressure wave reaches
+  // the inner lanes first and disperses gradually behind the flukes.
+  let scatter = 0;
+  if (shadow.strength > 0) {
+    const q = (x - shadow.x) / shadow.length;
+    const delay = .055 * Math.abs(lane) - .024 * drift;
+    const startle = shadow.strength * open * smooth(-.48 + delay, -.24 + delay, q)
+      * (1 - smooth(.32 - delay, .68 - delay, q));
+    const shoulders = smooth(-.36, -.14, q) * (1 - smooth(.01, .24, q));
+    const wake = smooth(.07, .31, q);
+    const clearance = .13 + .092 * shoulders + .066 * wake + .086 * Math.abs(lane);
+    const spine = shadow.pitch * q + mix(shadow.bend * smooth(0, .15, q), shadow.tail, wake);
+    const edge = shadow.y + shadow.girth * (spine + side * clearance + .063 * drift + .055 * lane);
+    y = mix(y, edge, startle * (.94 - .09 * Math.abs(lane)));
+    scatter = startle * (.74 + .26 * drift);
+  }
+  return { x, y, near, scatter, open };
 }
 
 function bloom(ctx, color, x, y, rx, ry, alpha) {
@@ -74,31 +101,40 @@ function light(ctx, core, rim) {
 
 // Just the loss of scattered light through a great depth of water. Several
 // soft, offset contours leave the extremities almost impossible to follow.
-function drawShadow(ctx, sea, t, alpha, blue) {
-  const { shadow, horizon, depth, span, passage } = sea;
-  if (passage < .001) return;
+function drawShadow(ctx, shadow, t, alpha, blue) {
+  const { x, y, length, girth, pitch, bend, tail, tips, strength } = shadow;
+  if (strength < .001) return;
   ctx.save();
-  ctx.translate(shadow, horizon + depth * .593);
-  ctx.scale(span, depth);
-  ctx.transform(1, -.14, 0, 1, 0, 0);
-  // A dim, deeper veil remains in the gap as the surface shoal parts.
-  bloom(ctx, blue, -.04, 0, .62, .48, alpha * passage * .46);
+  ctx.translate(x, y);
+  ctx.scale(length, girth);
+  ctx.transform(1, pitch, 0, 1, 0, 0);
+  // Light suspended in the disturbed water reveals a blunt snout, long
+  // swept fins and the narrow wrist of the tail, with no outline.
+  bloom(ctx, blue, -.045, 0, .58, .46, alpha * strength * .53);
+  bloom(ctx, blue, -.22, 0, .25, .32, alpha * strength * .39);
+  bloom(ctx, blue, .27, tail, .23, .31, alpha * strength * .46);
   ctx.fillStyle = '#010816';
-  const sweep = .108 * Math.sin(.67 * t);
+  const bank = .032 * Math.sin(.54 * t);
   for (let i = 0; i < 8; i++) {
     ctx.save();
-    ctx.scale(.88 + .038 * i, .66 + .11 * i);
-    ctx.globalAlpha = alpha * passage * .17;
+    ctx.scale(.943 + .016 * i, .74 + .08 * i);
+    ctx.globalAlpha = alpha * strength * .19;
     ctx.beginPath();
-    ctx.moveTo(-.296, 0);
-    ctx.bezierCurveTo(-.265, -.132, -.136, -.189, -.023, -.132);
-    ctx.quadraticCurveTo(.051, -.24, .164, -.265);
-    ctx.quadraticCurveTo(.083, -.182, .068, -.087);
-    ctx.bezierCurveTo(.20, -.026, .26, sweep - .079, .37, sweep);
-    ctx.bezierCurveTo(.26, sweep + .04, .19, .057, .057, .103);
-    ctx.quadraticCurveTo(.103, .215, .165, .23);
-    ctx.quadraticCurveTo(.025, .227, -.055, .139);
-    ctx.bezierCurveTo(-.186, .169, -.274, .106, -.296, 0);
+    ctx.moveTo(-.298, 0);
+    ctx.bezierCurveTo(-.298, -.086, -.204, -.154, -.104, -.134);
+    ctx.bezierCurveTo(-.058, -.159, -.033, -.272, .078, -.294 + bank);
+    ctx.quadraticCurveTo(.015, -.217 + bank, .008, -.105);
+    ctx.bezierCurveTo(.092, -.069, .12, bend - .05, .167, bend - .045);
+    ctx.bezierCurveTo(.216, bend - .04, .242, tail - .02, .274, tail - .022);
+    ctx.bezierCurveTo(.304, tail - .059, .303, tips - .149, .38, tips - .17);
+    ctx.quadraticCurveTo(.336, tips - .072, .328, tips);
+    ctx.quadraticCurveTo(.336, tips + .072, .38, tips + .17);
+    ctx.bezierCurveTo(.303, tips + .149, .304, tail + .059, .274, tail + .022);
+    ctx.bezierCurveTo(.242, tail + .02, .216, bend + .04, .167, bend + .045);
+    ctx.bezierCurveTo(.12, bend + .05, .092, .071, .008, .105);
+    ctx.quadraticCurveTo(.019, .217 + bank, .089, .295 + bank);
+    ctx.bezierCurveTo(-.03, .274, -.058, .163, -.104, .134);
+    ctx.bezierCurveTo(-.204, .153, -.298, .086, -.298, 0);
     ctx.fill();
     ctx.restore();
   }
@@ -147,9 +183,8 @@ export function drawShoal(ctx, width, height, world, motion = 1) {
   const turnY = frame.y + (rock.base - .53 * rock.height) * scale;
   const depth = SEA_LEVEL * height, horizon = height - depth;
   const span = width - turnX, seed = random(night + 531) * TAU;
-  const sea = { turnX, turnY, bend: 29 * scale / span, span, horizon, depth, scale, seed,
-    shadow: turnX + span * (.52 - (t - 5) * .056),
-    passage: smooth(-6, 2, t) * (1 - smooth(9, 16, t)) * smooth(.4, 1, motion) };
+  const sea = { turnX, turnY, bend: 29 * scale / span, span, horizon, depth, scale, seed };
+  sea.shadow = passageAt(sea, t, motion);
   const blue = light(ctx, '#1164e8', '#0439be66');
   const cyan = light(ctx, '#4edfff', '#117aff52');
   const unit = Math.min(1.7, Math.max(.61, Math.sqrt(scale)));
@@ -164,13 +199,14 @@ export function drawShoal(ctx, width, height, world, motion = 1) {
   for (let i = 0; i < 84; i++) {
     const u = (i + random(131 * i)) / 84 * 2.25 - 1.125;
     const drift = Math.sin(i * 4 + .26 * t);
-    const { x, y, near } = current(sea, u, t, random(i + 334) * 1.6 - .8, drift);
+    const { x, y, near, open } = current(sea, u, t, random(i + 334) * 1.6 - .8, drift);
+    if (y <= horizon) continue;
     const radius = (.075 + .056 * near) * span * (1.42 - .42 * reveal);
     const pulse = .75 + .25 * Math.sin(u * 14 - t * .49);
-    const opacity = alpha * pulse * (.18 + .13 * near);
+    const opacity = alpha * pulse * (.14 + .11 * near) * (.65 + .35 * open);
     bloom(ctx, blue, x, y, radius, Math.min(y - horizon, depth * (.21 + .16 * near)), opacity);
   }
-  drawShadow(ctx, sea, t, alpha, blue);
+  drawShadow(ctx, sea.shadow, t, alpha, blue);
 
   const speed = .032;
   for (let i = 0; i < count; i++) {

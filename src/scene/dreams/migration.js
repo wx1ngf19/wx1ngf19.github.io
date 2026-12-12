@@ -1,6 +1,17 @@
 import { smooth } from '../../world/time.js?v=reverie-23';
 
 const TAU = 2 * Math.PI;
+const grains = [];
+
+function grain(i) {
+  const depth = i * .3818827 % 1;
+  return {
+    lane: (i * .61803399 % 1) * 2 - 1, depth,
+    across: Math.sin(i * 2.091) * (.47 + .58 * depth),
+    phase: (i % 4) * 1.49 + Math.sin(i * 3.55) * .31,
+    color: i % 7 === 0 ? '#ffca86' : i % 4 === 0 ? '#c8bcfa' : '#87d9ff',
+  };
+}
 
 // Advect each star through a shared three-dimensional curve. Lag along the
 // curve and the two transverse waves form folds like a turning murmuration.
@@ -46,15 +57,13 @@ export function migrationPath(ctx, width, height, dream) {
   }
   const count = Math.floor(5000 * scale);
   for (let i = 0; i < count; i++) {
-    const lane = (i * .61803399 % 1) * 2 - 1;
-    const depth = i * .3818827 % 1;
-    const across = Math.sin(i * 2.091) * (.47 + .58 * depth);
-    const phase = (i % 4) * 1.49 + Math.sin(i * 3.55) * .31;
+    const { lane, depth, across, phase, color } = grains[i] ??= grain(i);
     flock(path, lane, across, depth - .5, phase, path.point);
     const [x, y] = path.point;
     const radius = (.48 + depth * 1.15) * scale;
+    if (x < -radius || x >= width || y < -radius || y >= height) continue;
     ctx.globalAlpha = mist * (.12 + .48 * depth) * (1 - lane * lane);
-    ctx.fillStyle = i % 7 === 0 ? '#ffca86' : i % 4 === 0 ? '#c8bcfa' : '#87d9ff';
+    ctx.fillStyle = color;
     ctx.fillRect(x, y, radius, radius);
   }
   ctx.restore();

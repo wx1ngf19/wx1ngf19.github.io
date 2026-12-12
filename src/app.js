@@ -1,5 +1,5 @@
-import { createUniverse } from './scene/renderer.js?v=reverie-26';
-import { createSoundtrack } from './audio/player.js?v=reverie-25';
+import { createUniverse } from './scene/renderer.js?v=reverie-27';
+import { createSoundtrack } from './audio/player.js?v=reverie-26';
 
 const root = document.documentElement;
 const stage = document.querySelector('.universe-stage');
@@ -103,9 +103,17 @@ function wakePointer() {
 }
 
 function resetPointer() {
+  touchSeeking = null;
   pointer.active = false;
   root.classList.remove('has-pointer');
   universe.setPointer(0, 0, false);
+  if (document.hidden || atlasOpen || quietEffects) {
+    cancelAnimationFrame(pointerFrame);
+    pointerFrame = 0;
+    context?.clearRect(0, 0, viewportWidth, viewportHeight);
+    motes.forEach(mote => { mote.life = 0; });
+    return;
+  }
   wakePointer();
 }
 
@@ -157,13 +165,7 @@ function setQuietEffects(value) {
   quietEffects = value;
   root.dataset.motion = 'running';
   universe.setMotionAmount(value ? .18 : 1);
-  if (quietEffects) {
-    cancelAnimationFrame(pointerFrame);
-    pointerFrame = 0;
-    context?.clearRect(0, 0, viewportWidth, viewportHeight);
-    motes.forEach((mote) => { mote.life = 0; });
-    root.classList.remove('has-pointer');
-  }
+  if (quietEffects) resetPointer();
 }
 
 reducedMotion.addEventListener('change', (event) => setQuietEffects(event.matches));
@@ -175,25 +177,13 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('resize', sizePointerCanvas, { passive: true });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    cancelAnimationFrame(pointerFrame);
-    pointerFrame = 0;
-    context?.clearRect(0, 0, viewportWidth, viewportHeight);
-    motes.forEach((mote) => { mote.life = 0; });
-    resetPointer();
-  }
+  if (document.hidden) resetPointer();
 });
 sizePointerCanvas();
 setQuietEffects(quietEffects);
 window.addEventListener('reverie:atlas', event => {
   atlasOpen = Boolean(event.detail.open);
   universe.setActive(!atlasOpen);
-  if (atlasOpen) {
-    cancelAnimationFrame(pointerFrame);
-    pointerFrame = 0;
-    context?.clearRect(0, 0, viewportWidth, viewportHeight);
-    motes.forEach(mote => { mote.life = 0; });
-    resetPointer();
-  }
+  if (atlasOpen) resetPointer();
 });
 if (atlasOpen) universe.setActive(false);

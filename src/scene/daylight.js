@@ -56,14 +56,64 @@ vec2 lowCloudCoordinates(vec2 p, float h) {
 vec2 highCloudLayer(vec2 p, float h) {
   // A separate, faster upper wind stretches translucent ice-cloud feathers.
   // Integer wind multipliers respect the wrapped, shared cloud clock.
-  vec2 q = vec2(p.x * 2.2 + h * 0.6, h * 7.5 - p.x * 0.45);
+  vec2 q = vec2(p.x * 2.6 / (0.55 + h * 0.55) + h * 0.6,
+    3.6 / (h * 0.68 + 0.28) + p.x * 0.45);
   q += uCloudOffset * vec2(2.0, 1.0) + vec2(43.0, 18.0);
-  float field = noise(q) * 0.66 + noise(q * 2.0 + 17.0) * 0.34;
-  float feather = noise(q * vec2(2.0, 12.0) + field * 1.8);
+  // Shear the trailing ice crystals into wisps as they fall between winds.
+  float curl = noise(q + 13.0 + uSkyFlow.zw * 0.18) - 0.5;
+  q += vec2(0.37, 0.85) * curl;
+  float field = noise(q) * 0.61 + noise(q * 2.0 + 17.0) * 0.39;
+  vec2 streak = vec2(q.x + 0.65 * curl, q.y + 0.42 * field + 0.05 * sin(4.0 * q.x));
+  float feather = noise(streak * vec2(3.0, 9.0)) * 0.63
+    + noise(streak * vec2(7.0, 21.0) + field) * 0.37;
   float ice = (0.20 + uWeather.w * 0.46) * (1.0 - smoothstep(0.58, 0.91, uWeather.x));
-  float veil = smoothstep(0.43, 0.77, field) * (0.45 + feather * 0.55);
-  veil *= ice * smoothstep(0.12, 0.34, h) * 0.63;
+  float veil = smoothstep(0.39, 0.80, field) * (0.18 + smoothstep(0.19, 0.86, feather) * 0.82);
+  veil *= ice * smoothstep(0.07, 0.28, h) * 0.83;
   return vec2(veil, feather);
+}
+
+// The sunward shoulder of a billow sees less intervening cloud. Probe
+// two octaves along that ray, leaving the opacity shared with cloudAt.
+vec3 cloudLight(vec2 q, vec2 p, float body, float detail, float sunDistance, vec3 tint) {
+  float moisture = uWeather.x;
+  float threshold = 0.76 - moisture * 0.50;
+  float edge = body + 0.1 * detail - threshold;
+  float depth = smoothstep(0.005, uCloudForm.z + 0.095, edge);
+  float day = uWorld.x;
+  float moon = uMoonlight * (1.0 - 0.55 * depth);
+  vec3 color = vec3(0.038, 0.055, 0.082) - depth * vec3(0.022, 0.024, 0.033);
+  color += vec3(0.055, 0.076, 0.095) * moon;
+  float light = smoothstep(-0.18, -0.032, uSun.z) * (1.0 - uEclipse.w);
+  if (light < 0.001 && day < 0.001) return color;
+
+  vec3 delta = solarDirection() - viewRay(p);
+  vec2 dir = vec2(delta.x, -delta.y);
+  dir *= inversesqrt(dot(dir, dir) + 0.082);
+  vec2 sampleQ = q + dir * 0.14;
+  float ahead = noise(sampleQ) * 0.5 + noise(mat2(2.0,-1.0,1.0,2.0) * sampleQ + 13.0) * 0.25 + 0.094;
+  float billow = noise(q * 21.0 + vec2(detail, body) * 2.0) - 0.5;
+  float face = smoothstep(-0.065, 0.114, body - ahead + billow * 0.066);
+  float skirt = 1.0 - smoothstep(0.035, 0.17, edge + 0.047 * billow);
+  float rim = skirt * (0.21 + 0.79 * face);
+  float direct = exp(-sunDistance * 3.0);
+  float storm = uStory.y * 0.45 + uSkyFlow.x * 0.27;
+  float thickness = (0.71 * depth + 0.29 * body) * (0.51 + 0.49 * moisture);
+  vec3 base = mix(vec3(0.84, 0.90, 0.96), vec3(0.32, 0.415, 0.53), thickness);
+  base *= 0.82 + 0.16 * uCloudForm.w + 0.20 * face - storm * 0.22;
+  base += tint * (0.09 * face + rim * (0.22 + 0.53 * direct)) * (1.0 - moisture * 0.62);
+  color = mix(color, base, day);
+
+  // Low banks go violet first. Sunlight lingers on their broken edges,
+  // then migrates up to the thinner cloud long after the disk has set.
+  float hour = exp(-square((uSun.z - 0.015) * 5.7)) * (1.0 - storm);
+  float rose = smoothstep(-0.14, 0.12, uSun.z);
+  vec3 ember = mix(vec3(0.95, 0.27, 0.21), vec3(1.0, 0.65, 0.29), rose);
+  float facing = 0.29 + 0.71 * exp(-square(sunDistance * 1.3));
+  float exposure = hour * facing * light;
+  color *= 1.0 - vec3(0.10, 0.31, 0.26) * exposure;
+  color += ember * exposure * (0.13 + 0.14 * face + 0.75 * rim + direct * 0.24);
+  color += vec3(0.13, 0.061, 0.155) * uWorld.z * (1.0 - day) * (0.42 + 0.58 * depth);
+  return color;
 }
 vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
   if (uWorld.x < 0.005 || uSun.z < 0.025 || solarVisibility() < 0.001) return vec3(0.0);

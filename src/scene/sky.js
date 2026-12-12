@@ -1,11 +1,11 @@
 import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
-import { atmosphereSource } from './atmosphere.js?v=reverie-24';
-import { daylightSource } from './daylight.js?v=reverie-23';
+import { atmosphereSource } from './atmosphere.js?v=reverie-25';
+import { daylightSource } from './daylight.js?v=reverie-24';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-7';
-import { ringSource } from './dreams/rings.js?v=reverie-1';
+import { weatherSource } from './weather.js?v=reverie-8';
+import { ringSource } from './dreams/rings.js?v=reverie-2';
 import { cometSource } from './dreams/comet.js?v=reverie-1';
-import { oceanSource } from './ocean.js?v=reverie-5';
+import { oceanSource } from './ocean.js?v=reverie-6';
 import { tideSource } from './dreams/tides.js?v=reverie-2';
 import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
 
@@ -169,6 +169,12 @@ vec3 sky(vec2 p, float aspect) {
   color = mix(color, vec3(0.52, 0.32, 0.38), dusk * square(h * (1.0 - h) * 4.0) * 0.28);
   color += vec3(0.78, 0.30, 0.12) * sunset * (0.25 + towardSun * 0.75);
 
+  // Cool air above the terminator frames a softer warm twilight belt.
+  float afterglow = dusk * (1.0 - uWeather.y) * (1.0 - uEclipse.w);
+  color += vec3(0.17, 0.049, 0.093) * afterglow * exp(-square((h - 0.24) * 4.5));
+  color += vec3(0.012, 0.044, 0.123) * afterglow * smoothstep(0.17, 0.72, h);
+  vec3 air = color;
+
   // Extended stellar structures share the stars' cloud and fog extinction.
   float stellarVisibility = night * (1.0 - smoothstep(0.65, 0.90, uWeather.x)) * (1.0 - smoothstep(0.42, 0.68, uWeather.y)) * (1.0 - uMoonlight * 0.82);
   if (stellarVisibility > 0.001) {
@@ -211,17 +217,21 @@ vec3 sky(vec2 p, float aspect) {
     float lit = max(0.0, dot(vec3(m, z), vec3(sin(uMoon.z), 0.0, -cos(uMoon.z))));
     vec3 moonColor = vec3(0.68, 0.73, 0.71) * (0.07 + lit * 0.85);
     float lunarOpacity = (1.0 - smoothstep(0.89, 1.0, mr)) * (night * 0.94 + (1.0 - night) * lit * 0.34);
-    color = mix(color, max(color, moonColor), lunarOpacity * (1.0 - smoothstep(0.0, 0.01, uEclipse.w)));
+    color = mix(color, max(air, moonColor), lunarOpacity * (1.0 - smoothstep(0.0, 0.01, uEclipse.w)));
   }
   color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
   if (uRings.x > 0.001) color = homeRings(color, p, aspect);
 
   vec2 highCloud = vec2(0.0);
-  if (day > 0.005) {
+  if (day > 0.005 || dusk > 0.005) {
     highCloud = highCloudLayer(p, h);
     vec3 highColor = mix(vec3(0.77, 0.85, 0.88), vec3(0.98, 0.95, 0.86), exp(-sunDistance * 3.5));
-    highColor += tint * dusk * towardSun * 0.22;
+    float lastLight = afterglow * smoothstep(-0.25, -0.105, uSun.z)
+      * (0.48 + 0.52 * towardSun);
+    vec3 cirrusGlow = mix(vec3(1.0, 0.34, 0.31), vec3(1.0, 0.70, 0.40),
+      smoothstep(-0.14, 0.10, uSun.z));
     color = mix(color, highColor, highCloud.x * day);
+    color += cirrusGlow * highCloud.x * lastLight * (0.94 + highCloud.y * 0.48);
     // Diffraction colours stay on a thin, nearby cloud edge, never across the sky.
     float iridescence = smoothstep(0.54, 0.78, uCloudForm.w) * smoothstep(0.53, 0.83, uWeather.w);
     iridescence *= exp(-square((sunDistance - 0.105) / 0.065)) * highCloud.x * (1.0 - uSkyFlow.x);
@@ -240,27 +250,11 @@ vec3 sky(vec2 p, float aspect) {
     clouds *= 1.0 - parting * 0.87;
     color += vec3(0.12, 0.18, 0.21) * parting * 0.27;
   }
-  float shade = smoothstep(0.20, 0.75, body);
-  float stormShade = uStory.y * 0.11 + uSkyFlow.x * 0.08;
-  vec3 cloudBase = vec3(0.45, 0.53, 0.59) - vec3(0.14, 0.11, 0.065) * stormShade;
-  vec3 cloudDay = mix(vec3(0.91, 0.92, 0.89), cloudBase, shade * (0.4 + uWeather.x * 0.6));
-  cloudDay *= 0.86 + uCloudForm.w * 0.17;
-  cloudDay += mix(vec3(-0.012, 0.004, 0.020), vec3(0.025, 0.012, -0.005), uCloudForm.w) * (1.0 - shade);
-  if (day > 0.005) {
-    // A broad shaded base and broken sunward faces give the lower clouds depth.
-    float face = noise(cloudUV * 0.92 + vec2((uSolarView.x - viewRay(p).x) * 0.45, 0.32));
-    cloudDay *= 0.88 + smoothstep(0.19, 0.79, face) * 0.22;
-    float rim = (1.0 - smoothstep(threshold + 0.035, threshold + 0.20, body + detail * 0.10));
-    cloudDay += tint * rim * exp(-sunDistance * 4.0) * (1.0 - uWeather.x * 0.55) * (0.31 + uStory.z * 0.10);
-  }
-  vec3 cloudNight = mix(vec3(0.045, 0.065, 0.087), vec3(0.016, 0.030, 0.045), shade);
-  cloudNight += vec3(0.024, 0.034, 0.042) * uMoonlight * (1.0 - shade * 0.6);
-  cloudNight *= 0.88 + uCloudForm.w * 0.20 + max(0.0, sin(uMoon.w)) * (0.5 - 0.5 * cos(uMoon.z)) * 0.28;
-  vec3 cloudColor = mix(cloudNight, cloudDay, day);
+  vec3 cloudColor = vec3(0.0);
+  if (clouds > 0.0001) cloudColor = cloudLight(cloudUV, p, body, detail, sunDistance, tint);
   if (uFable.x > 0.001) {
     cloudColor += vec3(0.13, 0.025, 0.19) * uFable.x * exp(-square((p.y - 0.59) * 5.8));
   }
-  cloudColor += tint * dusk * towardSun * (1.0 - shade) * 0.58;
   float cloudFlash = uSkyFlow.y * exp(-square((p.x - 0.36) * 2.4));
   cloudColor += vec3(0.40, 0.45, 0.57) * cloudFlash;
   color = mix(color, cloudColor, clouds * 0.95);

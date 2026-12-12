@@ -37,25 +37,27 @@ vec3 remoteRain(vec3 color, vec2 p, float aspect) {
   return mix(color, bankColor, cap * strength * 0.82);
 }
 
-// A break in the moving low cloud casts a fan from the actual sun. Sample
-// the first two octaves at the aperture, keeping the light soft at the water.
+// Moist air makes the rays in daylightOptics visible below the cloud deck.
+// Use the same opening, with a soft penumbra through thin cloud at its edges.
 vec3 rainShafts(vec2 p, float aspect, float height, float moisture) {
   float light = uWorld.x * smoothstep(0.035, 0.16, uSun.z) * (1.0 - uEclipse.w);
   light *= moisture * (1.0 - uWeather.y) * (1.0 - uStory.y) * solarVisibility();
-  if (light < 0.002 || p.y >= uSun.y || height < -0.09) return vec3(0.0);
+  if (light < 0.002 || p.y >= uSun.y || height < -0.015) return vec3(0.0);
   vec2 sun = vec2((uSun.x - 0.5) * aspect, uSun.y);
   vec2 delta = p - sun;
   float radius = length(delta);
   vec2 ray = delta / max(0.001, radius);
-  vec2 aperture = sun + ray * 0.125;
+  float fan = smoothstep(0.48, 0.90, -ray.y) * exp(-square(ray.x * 1.67) - radius * 1.50);
+  fan *= smoothstep(0.05, 0.14, radius) * (1.0 - smoothstep(0.52, 0.84, radius));
+  fan *= smoothstep(-0.015, 0.042, height);
+  if (light * fan < 0.002) return vec3(0.0);
+  vec2 aperture = sun + ray * 0.075;
   vec2 q = lowCloudCoordinates(aperture, max(0.0, (aperture.y - ${SEA_LEVEL}) / (1.0 - ${SEA_LEVEL})));
-  float density = noise(q) * 0.62 + noise(mat2(2.0, -1.0, 1.0, 2.0) * q + 13.0) * 0.38;
-  float gap = 1.0 - smoothstep(0.63, 0.83, density + uWeather.x * 0.43);
-  float wisps = noise(vec2(ray.x * 12.0 + q.x * 2.0, q.y * 0.67));
-  gap *= 0.21 + 0.79 * smoothstep(0.18, 0.77, wisps);
-  float fan = smoothstep(0.04, 0.16, radius) * exp(-square(ray.x * 1.76) - radius * 1.38);
-  fan *= smoothstep(-0.09, 0.025, height) * (1.0 - smoothstep(0.77, 1.12, radius));
-  return vec3(1.0, 0.90, 0.69) * (light * fan * gap * 0.25);
+  float density = fbm(q) + noise(q * 3.0) * 0.10;
+  float threshold = 0.76 - uWeather.x * 0.50;
+  float gap = 1.0 - smoothstep(threshold - 0.035, threshold + uCloudForm.z * 0.82, density);
+  vec3 sunlightColor = mix(vec3(1.0, 0.70, 0.45), vec3(1.0, 0.94, 0.81), smoothstep(0.05, 0.52, uSun.z));
+  return sunlightColor * (light * fan * gap * 0.20);
 }
 
 vec3 crossingRain(vec3 color, vec2 p, float aspect) {
@@ -72,25 +74,28 @@ vec3 crossingRain(vec3 color, vec2 p, float aspect) {
 
   // The same perspective expansion raises the cloud base in the view and
   // moves its footprint down the water. Shear carries each shaft downwind.
-  float width = max(0.11, aspect * (0.10 + uClimate.z * 0.30 + 0.68 * square(reach)));
+  // Preserve the angular width of the cloud on a portrait crop.
+  float width = max(0.83 * base, aspect * (0.10 + uClimate.z * 0.30 + 0.68 * square(reach)));
   float wind = uRainFront.w * cos(uWind.x);
   float x = (p.x - uRainFront.z * aspect + height * wind * (0.15 + 0.24 * reach)) / width;
   if (abs(x) > 1.95) return color;
   float y = height / base;
   float drift = uCloudOffset.x;
   float billow = noise(vec2(x * 3.4 + drift, 5.7 + y * 1.4));
-  float bank = exp(-square(x * (1.10 + 0.20 * billow))) * (1.0 - smoothstep(1.58, 1.95, abs(x)));
+  float bank = exp(-square(x * (0.92 + 0.20 * billow))) * (1.0 - smoothstep(1.58, 1.95, abs(x)));
   bank *= smoothstep(-1.65, -1.28, height / depth) * (1.0 - smoothstep(1.49, 1.85, y));
-  float gust = uWind.w * sin(uWind.z + y * 1.8 - x * 1.3);
-  float column = x + 0.032 * gust + 0.055 * (billow - 0.5);
-  float folds = noise(vec2(column * 8.0 - drift * 2.0, y * 0.64 + 41.0));
-  float threads = noise(vec2(column * 51.0 - drift * 9.0, y * 1.86 + uSkyFlow.z * 0.24));
-  float sheets = (0.25 + 0.75 * smoothstep(0.14, 0.90, folds)) * (0.62 + 0.38 * threads);
-  float edge = 0.76 + 0.30 * billow + 0.13 * folds;
-  float sea = height / depth + 0.71 + 0.47 * folds + 0.16 * x;
-  float curtain = smoothstep(-0.33, 0.29, sea) * (1.0 - smoothstep(edge - 0.16, edge + 0.11, y));
-  float shelf = exp(-square((y - edge - 0.055) / (0.14 + billow * 0.13)));
-  float spray = exp(-square(sea * 2.55)) * sheets * smoothstep(0.08, 0.47, reach);
+  // The same gust carries the ragged base and its precipitation. Allow the
+  // falling water to spread out towards the sea, losing the fine striations.
+  float gust = uWind.w * sin(uWind.z + y * 1.8 - x * 1.3) * uMotion;
+  float column = x + 0.048 * gust + 0.085 * (billow - 0.5);
+  float folds = noise(vec2(column * 6.8 + drift * 2.0, y * 1.47 + 41.0));
+  float fall = noise(vec2(column * 32.0 + drift * 9.0, y * 3.4 + uSkyFlow.z * 0.24));
+  float lower = 1.0 - smoothstep(-0.06, 0.84, y);
+  float sheets = mix(folds, billow, 0.26 + 0.42 * lower) + (fall - 0.5) * (0.24 - 0.16 * lower);
+  float sea = height / depth + 0.58 + 0.49 * sheets + 0.17 * x;
+  float edge = 0.81 + 0.21 * billow + 0.09 * folds;
+  float curtain = smoothstep(-0.41, 0.40, sea) * (1.0 - smoothstep(edge - 0.13, edge + 0.10, y));
+  float spray = exp(-square(sea * 2.05)) * sheets * smoothstep(0.08, 0.47, reach);
   // At first the promontory stands in front of the rain. As it passes, the
   // broken leading edge also veils the ridge and the moving water below it.
   if (height < 0.065 && height > -0.015 && reach < 0.60) {
@@ -98,13 +103,25 @@ vec3 crossingRain(vec3 color, vec2 p, float aspect) {
       * (1.0 - smoothstep(0.19, 0.60, reach));
   }
   float shade = strength * bank * (1.0 - 0.52 * uWeather.y);
-  float cover = curtain * (0.16 + 0.68 * sheets) + shelf * 0.69;
-  vec3 slate = mix(vec3(0.057, 0.084, 0.115), vec3(0.30, 0.41, 0.49), uWorld.x);
-  slate += vec3(0.12, 0.060, 0.027) * uWorld.z + vec3(0.04, 0.057, 0.072) * uMoonlight;
-  slate *= 1.0 - shelf * (0.22 + 0.16 * folds);
-  slate += vec3(0.29, 0.34, 0.47) * uSkyFlow.y;
-  color = mix(color, slate, min(0.77, shade * cover * (1.0 - uPhenomena.w * 0.45)));
-  return color + mix(vec3(0.02, 0.037, 0.05), vec3(0.16, 0.19, 0.19), uWorld.x) * spray * shade;
+  vec3 glint = vec3(0.12, 0.060, 0.027) * uWorld.z + vec3(0.04, 0.057, 0.072) * uMoonlight;
+  glint += vec3(0.29, 0.34, 0.47) * uSkyFlow.y;
+  vec3 rainDay = mix(vec3(0.29, 0.38, 0.46), vec3(0.46, 0.56, 0.61), lower);
+  vec3 rain = mix(vec3(0.038, 0.063, 0.087), rainDay, uWorld.x) + glint;
+  float drops = curtain * (0.16 + 0.60 * sheets) * (1.0 - uPhenomena.w * 0.45);
+  color = mix(color, rain, shade * drops);
+  color += mix(vec3(0.02, 0.037, 0.05), vec3(0.13, 0.17, 0.18), uWorld.x) * spray * shade;
+  if (y < 0.50) return color;
+
+  // Model a continuous shaded underside and smaller lobes catching light
+  // above it. The edge overlaps the first drops even in a gap in the sky.
+  vec2 q = vec2(x * 4.3 + drift, y * 5.8 + uCloudOffset.y);
+  float roll = noise(q) * 0.64 + noise(mat2(2.0, -1.0, 1.0, 2.0) * q + 13.0) * 0.36;
+  float rim = y - edge + (roll - 0.5) * 0.17;
+  float shelf = smoothstep(-0.19, 0.035, rim) * (1.0 - smoothstep(0.055, 0.23 + roll * 0.40, rim));
+  float face = smoothstep(0.018, 0.35, rim + (0.5 - roll) * 0.23);
+  vec3 cloudDay = mix(vec3(0.24, 0.32, 0.39), vec3(0.66, 0.72, 0.74), face);
+  vec3 cloud = mix(vec3(0.020, 0.033, 0.051), cloudDay, uWorld.x) + glint * (0.55 + face * 0.52);
+  return mix(color, cloud, shelf * shade * (0.61 + roll * 0.30));
 }
 
 vec3 localWeather(vec3 color, vec2 p, float aspect, float h) {

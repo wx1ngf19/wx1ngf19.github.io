@@ -1,6 +1,6 @@
 import { sampleWind, smooth } from '../world/time.js?v=reverie-23';
 import { TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
-import { cabinLayout } from './camp.js?v=reverie-25';
+import { cabinLayout } from './camp.js?v=reverie-26';
 import { cabinGeometry } from './geometry/cabin.js?v=reverie-8';
 
 // NOAA describes arcs, folded ray curtains and diffuse pulsating patches:
@@ -102,10 +102,15 @@ vec3 atmosphericLight(vec2 p) {
     color += auroralLight(p);
   }
   if (uPhenomena.y > 0.001) {
-    float warp = noise(vec2(p.x * 4.0 + uSkyFlow.w * 0.1, p.y * 9.0)) * 13.0;
-    float ripples = pow(max(0.0, sin(p.y * 155.0 + p.x * 8.0 + warp + uSkyFlow.z)), 7.0);
-    float veil = exp(-square((p.y - 0.39 - sin(p.x * 2.0) * 0.05) * 10.0));
-    color += vec3(0.23, 0.40, 0.51) * ripples * veil * uPhenomena.y * 0.52;
+    // High ice catches the last sunlight in broken, wind-sheared folds.
+    vec2 q = vec2(p.x * 3.8, p.y * 11.0 + p.x * 1.75) + uCloudOffset;
+    float body = noise(q + uSkyFlow.zw * 0.33);
+    q.y += body * 0.81 + 0.19 * noise(q * 3.0);
+    float lace = noise(q * vec2(2.0, 6.0)) * 0.68 + noise(q * vec2(4.0, 17.0)) * 0.32;
+    float veil = exp(-square((p.y - 0.39 - sin(p.x * 2.0) * 0.055) * 8.4));
+    float glow = smoothstep(0.35, 0.90, body) * (0.18 + smoothstep(0.22, 0.85, lace));
+    color += mix(vec3(0.08, 0.25, 0.47), vec3(0.62, 0.81, 0.94), lace)
+      * glow * veil * uPhenomena.y * 0.53;
   }
   return color;
 }

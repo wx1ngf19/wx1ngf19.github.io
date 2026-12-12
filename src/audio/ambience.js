@@ -156,12 +156,22 @@ export function createAmbience(button) {
   // Pick a brief resonant tap out of the same noise as the rain. Schedule
   // slightly ahead on the existing ambience timer, never replay missed taps.
   function patter(seconds, rain, cabinX) {
-    const slot = Math.floor((seconds + .21) / TAP_INTERVAL);
-    if (slot === tapSlot || rain < .0001 || rain > .24) return;
-    tapSlot = slot;
-    const tap = roofTap(slot, rain);
-    if (!tap || tap.time < seconds) return;
-    const when = context.currentTime + tap.time - seconds;
+    if (rain < .0001 || rain > .24) return;
+    // The clock can jump when the tab wakes. Examine only the taps within
+    // earshot of the current frame, allowing for the device's output delay.
+    const audible = seconds + Math.min(.25, context.outputLatency || 0);
+    const first = Math.floor(audible / TAP_INTERVAL);
+    const last = Math.floor((audible + .32) / TAP_INTERVAL);
+    if (tapSlot > last) tapSlot = first - 1;
+    for (let slot = Math.max(first, tapSlot + 1); slot <= last; slot++) {
+      const tap = roofTap(slot, rain);
+      if (!tap || tap.time < audible || tap.time > audible + .32) continue;
+      tapSlot = slot;
+      soundTap(tap, rain, cabinX, context.currentTime + tap.time - audible);
+    }
+  }
+
+  function soundTap(tap, rain, cabinX, when) {
     const source = context.createBufferSource();
     source.buffer = tapNoise;
     const tone = context.createBiquadFilter();

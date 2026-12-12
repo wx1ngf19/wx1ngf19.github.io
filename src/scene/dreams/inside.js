@@ -125,26 +125,28 @@ export function drawInside(ctx, width, height, world, motion, scene) {
       ctx.restore();
     }
     ctx.restore();
-    ctx.save();
-    ctx.translate(width * .5, cy);
-    ctx.globalAlpha *= smooth(.56, .98, fold);
-    for (let i = 0; i < 3; i++) {
-      const a = 1.34 + i * 1.89 - .68 * roll + age * .014 * motion;
-      const size = base * [.91, .46, .29][i];
+    if (fold > .56) {
       ctx.save();
-      ctx.rotate(a); ctx.translate(.064 * base, base * (.49 + i * .045));
-      ctx.rotate(-.22 * Math.cos(1.3 + age * .13 + i));
-      ctx.scale(-size / 960, size / 960);
-      paintWhale(ctx, age * .4 + i * 1.94, age + i * 19);
+      ctx.translate(width * .5, cy);
+      ctx.globalAlpha *= smooth(.56, .98, fold);
+      for (let i = 0; i < 3; i++) {
+        const a = 1.34 + i * 1.89 - .68 * roll + age * .014 * motion;
+        const size = base * [.91, .46, .29][i];
+        ctx.save();
+        ctx.rotate(a); ctx.translate(.064 * base, base * (.49 + i * .045));
+        ctx.rotate(-.22 * Math.cos(1.3 + age * .13 + i));
+        ctx.scale(-size / 960, size / 960);
+        paintWhale(ctx, age * .4 + i * 1.94, age + i * 19);
+        ctx.restore();
+      }
+      for (let i = 0; i < 97; i++) {
+        const a = hash(i + 148) * TAU - roll * .89;
+        const drift = .54 + .46 * Math.cos(age * .16 * motion + i);
+        const reach = base * (.16 + .98 * hash(i * 3 + 41) + drift * .11);
+        droplet(ctx, Math.sin(a) * reach, Math.cos(a) * reach, unit * (.0018 + .016 * hash(i + 9) ** 6), -a);
+      }
       ctx.restore();
     }
-    for (let i = 0; i < 97; i++) {
-      const a = hash(i + 148) * TAU - roll * .89;
-      const drift = .54 + .46 * Math.cos(age * .16 * motion + i);
-      const reach = base * (.16 + .98 * hash(i * 3 + 41) + drift * .11);
-      droplet(ctx, Math.sin(a) * reach, Math.cos(a) * reach, unit * (.0018 + .016 * hash(i + 9) ** 6), -a);
-    }
-    ctx.restore();
   }
   ctx.save();
   if (p < .44 && p > .018) {

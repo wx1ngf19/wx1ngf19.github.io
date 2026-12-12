@@ -24,7 +24,8 @@ export function createSeaTouch() {
     if (![x, y, time, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return;
     if (!(world?.seaGlow > .07) || !(world.night > .7) || !waterAt(x, y, width, height)) return;
     if (last && time < last.time) clear();
-    if (last && (time - last.time < .10 || Math.hypot(x - last.x, y - last.y) < 8)) return;
+    if (last && (time - last.time < .10 ||
+      (time - last.time < 1.85 && Math.hypot(x - last.x, y - last.y) < 8))) return;
     last = { x, y, time };
     const scale = Math.max(.58, Math.min(1, Math.min(width, height) / 600));
     const wind = Number.isFinite(world.wind) ? world.wind : .3;

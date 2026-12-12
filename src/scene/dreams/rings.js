@@ -77,16 +77,16 @@ vec3 homeRings(vec3 skyColor, vec2 p, float aspect) {
   // Several scales of radial structure, softly filtered below a pixel.
   float pixel = (1.0 + abs(x)) / (uResolution.y * width);
   float grain = noise(vec2(13.0 * r, 5.7)) - 0.5;
-  float ripple = noise(vec2(57.0 * r, 39.1)) - 0.5;
-  float thread = (noise(vec2(147.0 * r, 12.3)) - 0.5) * (1.0 - smoothstep(0.004, 0.018, pixel));
+  float ripple = (noise(vec2(57.0 * r, 39.1)) - 0.5) * (1.0 - smoothstep(0.012, 0.033, pixel));
+  float thread = (noise(vec2(147.0 * r, 12.3)) - 0.5) * (1.0 - smoothstep(0.004, 0.012, pixel));
   float dust = 0.48 * smoothstep(-0.16, 0.32, r) * (1.0 - smoothstep(0.31, 0.34, r));
   float ice = smoothstep(0.345, 0.371, r) * (1.0 - smoothstep(0.619, 0.635, r));
   float rim = smoothstep(0.68, 0.70, r) * (1.0 - smoothstep(0.92, 0.935, r));
   float density = dust + ice * (0.72 + 0.28 * smoothstep(0.37, 0.61, r)) + rim * 0.63;
   density *= 0.83 + grain * 0.39 + ripple * 0.44 + thread * 0.48;
   density *= 0.30 + 0.70 * smoothstep(0.002, 0.011 + pixel, abs(r - 0.83));
-  density += 0.38 * exp(-square((r - 0.615) / (0.006 + pixel))) +
-             0.26 * exp(-square((r - 0.982) / (0.004 + pixel)));
+  density += (0.38 * exp(-square((r - 0.615) / (0.006 + pixel))) +
+              0.26 * exp(-square((r - 0.982) / (0.004 + pixel)))) * min(1.0, 0.014 / pixel);
 
   // The planet eclipses a moving section of the rings. Only a copper
   // penumbra remains between the sunlit ice and the blue night side.

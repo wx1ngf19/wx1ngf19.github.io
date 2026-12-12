@@ -38,14 +38,16 @@ export function createMusicNote(note) {
     const trigger = toggle.getBoundingClientRect();
     const panel = card.getBoundingClientRect();
     if (panel.right < trigger.left) {
-      if (x < panel.right || x > trigger.left) return false;
-      const progress = (x - panel.right) / (trigger.left - panel.right);
+      // From the centre of the round button a diagonal can leave its lower
+      // edge before reaching the physical gap. Include the rounded corners.
+      if (x < panel.right - 4 || x > trigger.right) return false;
+      const progress = Math.max(0, (x - panel.right) / (trigger.right - panel.right));
       const top = panel.top + (trigger.top - panel.top) * progress;
       const bottom = panel.bottom + (trigger.bottom - panel.bottom) * progress;
-      return y >= top && y <= bottom;
+      return y >= top - 2 && y <= bottom + 2;
     }
-    if (panel.bottom >= trigger.top || y < panel.bottom || y > trigger.top) return false;
-    const progress = (y - panel.bottom) / (trigger.top - panel.bottom);
+    if (panel.bottom >= trigger.top || y < panel.bottom - 4 || y > trigger.bottom) return false;
+    const progress = Math.max(0, (y - panel.bottom) / (trigger.bottom - panel.bottom));
     const left = panel.left + (trigger.left - panel.left) * progress;
     const right = panel.right + (trigger.right - panel.right) * progress;
     return x >= left && x <= right;

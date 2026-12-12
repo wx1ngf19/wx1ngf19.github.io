@@ -4,6 +4,24 @@ const DAY = 86400000;
 const TAU = 2 * Math.PI;
 const tones = ['#8cbfff', '#b6ebfa', '#bbc8ff', '#ffdda0', '#ffd4c0'];
 let stars = [], received = 0;
+const nebulae = new Map();
+
+// Five reusable, softly graded halos instead of a gradient per star per frame.
+function halo(tone) {
+  if (nebulae.has(tone)) return nebulae.get(tone);
+  const plate = document.createElement('canvas');
+  plate.width = plate.height = 128;
+  const brush = plate.getContext('2d');
+  const glow = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
+  glow.addColorStop(0, tone + 'af');
+  glow.addColorStop(.08, tone + '32');
+  glow.addColorStop(.27, tone + '0d');
+  glow.addColorStop(1, tone + '00');
+  brush.fillStyle = glow;
+  brush.fillRect(0, 0, 128, 128);
+  nebulae.set(tone, plate);
+  return plate;
+}
 
 function scatter(n) {
   let x = Math.imul(n ^ (n >>> 16), 0x7feb352d);
@@ -72,14 +90,8 @@ export function drawLibrary(ctx, width, height, world, motion, visibility) {
     const pulse = 1 + .19 * motion * Math.sin(t * star.speed + star.phase);
     const radius = unit * star.size * (star.young ? 1.65 : 1);
     const mist = size * .24 + radius * 8;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, mist);
-    glow.addColorStop(0, star.tone + 'af');
-    glow.addColorStop(.08, star.tone + '32');
-    glow.addColorStop(.27, star.tone + '0d');
-    glow.addColorStop(1, star.tone + '00');
     ctx.globalAlpha = Math.min(1, light * pulse * (star.young ? 1.25 : .75));
-    ctx.fillStyle = glow;
-    ctx.fillRect(x - mist, y - mist, 2 * mist, 2 * mist);
+    ctx.drawImage(halo(star.tone), x - mist, y - mist, 2 * mist, 2 * mist);
     ctx.fillStyle = star.tone;
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, TAU);
