@@ -1,8 +1,10 @@
 import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
-import { atmosphereSource } from './atmosphere.js?v=reverie-23';
+import { atmosphereSource } from './atmosphere.js?v=reverie-24';
 import { daylightSource } from './daylight.js?v=reverie-23';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-6';
+import { weatherSource } from './weather.js?v=reverie-7';
+import { ringSource } from './dreams/rings.js?v=reverie-1';
+import { cometSource } from './dreams/comet.js?v=reverie-1';
 import { oceanSource } from './ocean.js?v=reverie-5';
 import { tideSource } from './dreams/tides.js?v=reverie-2';
 import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
@@ -20,6 +22,7 @@ uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
 uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
+uniform vec4 uRainFront;
 uniform vec4 uSolarView, uSea;
 uniform vec4 uDream, uWhale, uFable;
 uniform float uStorySeed;
@@ -133,6 +136,8 @@ vec3 galacticSky(vec2 p, float aspect) {
 }
 ${wonderSource}
 ${daylightSource}
+${ringSource}
+${cometSource}
 ${weatherSource}
 ${atmosphereSource}
 vec3 sunlight() {
@@ -172,6 +177,7 @@ vec3 sky(vec2 p, float aspect) {
   }
 
   if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
+  if (uComet.w > 0.001) color += returningComet(p, aspect);
   color += atmosphericLight(p);
 
   // Chord distance is a smooth angular metric shared by glare and cloud light.
@@ -208,6 +214,7 @@ vec3 sky(vec2 p, float aspect) {
     color = mix(color, max(color, moonColor), lunarOpacity * (1.0 - smoothstep(0.0, 0.01, uEclipse.w)));
   }
   color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
+  if (uRings.x > 0.001) color = homeRings(color, p, aspect);
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005) {

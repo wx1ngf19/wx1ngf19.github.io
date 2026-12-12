@@ -1,8 +1,13 @@
 import { drawCamp } from './camp.js?v=reverie-25';
 import { seaForcing } from './sea-state.js?v=reverie-1';
 import { drawBirds, drawLife } from './fauna.js?v=reverie-24';
-import { drawRain } from './atmosphere.js?v=reverie-23';
-import { fragmentSource } from './sky.js?v=reverie-24';
+import { drawRain } from './atmosphere.js?v=reverie-24';
+import { fragmentSource } from './sky.js?v=reverie-25';
+import { rainFront } from '../world/rainfront.js?v=reverie-1';
+import { ringState, ringTransmission, drawRingShadow } from './dreams/rings.js?v=reverie-1';
+import { cometAt, drawComet } from './dreams/comet.js?v=reverie-1';
+import { drawShoal } from './dreams/shoal.js?v=reverie-1';
+import { drawLibrary } from './dreams/library.js?v=reverie-1';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
 import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-23';
 import { createSeaTouch } from './sea-touch.js?v=reverie-1';
@@ -72,7 +77,14 @@ function makeRenderer(canvas) {
   const position = gl.getAttribLocation(program, 'aPosition');
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-  const uniforms = Object.fromEntries(['uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand', 'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason', 'uSolarView', 'uStory', 'uRainbow', 'uPass', 'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection'].map((key) => [key, gl.getUniformLocation(program, key)]));
+  const uniforms = Object.fromEntries([
+    'uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight',
+    'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand',
+    'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion',
+    'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason',
+    'uSolarView', 'uStory', 'uRainbow', 'uRainFront', 'uRings', 'uComet', 'uPass',
+    'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection',
+  ].map(key => [key, gl.getUniformLocation(program, key)]));
   const dreamUniform = gl.getUniformLocation(program, 'uDream');
   const fableUniform = gl.getUniformLocation(program, 'uFable');
   const storySeed = gl.getUniformLocation(program, 'uStorySeed');
@@ -160,6 +172,9 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uSolarView, ...world.solarView);
       const story = world.weatherStory;
       gl.uniform4f(uniforms.uStory, story.arrival, story.peak, story.clearing, story.drip);
+      gl.uniform4f(uniforms.uRainFront, ...rainFront(world));
+      gl.uniform4f(uniforms.uRings, ...world.rings.uniform);
+      gl.uniform4f(uniforms.uComet, ...world.comet.uniform);
       gl.uniform4f(uniforms.uRainbow, ...world.rainbowOptics);
       gl.uniform4f(uniforms.uWind, ...world.gust);
       gl.uniform4f(uniforms.uClimate, ...world.climate);
@@ -383,7 +398,9 @@ export function createUniverse(surface, starCanvas) {
       const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12) * (migration?.visibility ?? 1);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
       const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
-      const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35) * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5) * lensedStar[2];
+      const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35)
+        * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5)
+        * lensedStar[2] * ringTransmission(x, y, width, height, world.rings);
       if (seeking && alpha > .045 && y < height * .70) visible.push({ id: star, x, y, alpha });
       const color = star.color;
       context.fillStyle = `rgba(${color}, ${alpha})`;
@@ -409,6 +426,7 @@ export function createUniverse(surface, starCanvas) {
       }
     }
 
+    drawLibrary(context, width, height, world, motionAmount, starVisibility);
     signature.draw(context, width, height, time, world, motionAmount, visible);
     if (lens) context.restore();
 
@@ -442,7 +460,8 @@ export function createUniverse(surface, starCanvas) {
     if (retreat < 1) {
       context.save();
       context.globalAlpha *= 1 - retreat;
-      drawSkyMeteors(context, width, height, world, motionAmount, cloudAt);
+      if (world.comet.veil < .1) drawSkyMeteors(context, width, height, world, motionAmount, cloudAt);
+      drawComet(context, width, height, world, motionAmount, cloudAt, !!renderer);
       context.restore();
     }
     if (dream?.kind === 'whale') {
@@ -453,6 +472,7 @@ export function createUniverse(surface, starCanvas) {
     }
     if (dream?.kind === 'embers') drawEmbers(context, width, height, world, dream);
     if (dream?.kind === 'ocean' || dream?.kind === 'mirror') drawPelagic(context, width, height, dream, motionAmount);
+    drawShoal(context, width, height, world, motionAmount);
     const coast = coastTransform(width, height, world, motionAmount);
     const land = 1 - smooth(.07, .43, scene.fold);
     context.save();
@@ -480,6 +500,7 @@ export function createUniverse(surface, starCanvas) {
       drawGrove(context, width, height, world, motionAmount);
       context.restore();
       drawDeparture(context, width, height, world, motionAmount);
+      if (renderer) drawRingShadow(context, width, height, world.rings);
     }
     if (dream?.kind === 'turn') drawInside(context, width, height, world, motionAmount, scene);
     drawStarSnow(context, width, height, world, motionAmount, pointer);
@@ -491,6 +512,12 @@ export function createUniverse(surface, starCanvas) {
 
   function draw() {
     world = sampleWorld();
+    world.comet = cometAt(world);
+    world.rings = ringState(world, renderer ? world.comet.veil : 1);
+    const veil = Math.max(world.comet.veil, world.rings.uniform[0] * .72);
+    world.wonder[1] *= 1 - veil;
+    world.aurora *= 1 - veil * .8;
+    world.nightCloud *= 1 - veil;
     const celestial = world.celestial || DEFAULT_NIGHT;
     // world selects its next night at noon, while stars are hidden, not midnight.
     if (celestial.nightIndex !== preparedNightIndex || width !== preparedWidth || height !== preparedHeight) prepareStars(celestial);

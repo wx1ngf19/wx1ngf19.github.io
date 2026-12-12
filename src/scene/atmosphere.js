@@ -1,3 +1,8 @@
+import { sampleWind, smooth } from '../world/time.js?v=reverie-23';
+import { TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
+import { cabinLayout } from './camp.js?v=reverie-25';
+import { cabinGeometry } from './geometry/cabin.js?v=reverie-8';
+
 // NOAA describes arcs, folded ray curtains and diffuse pulsating patches:
 // https://www.swpc.noaa.gov/phenomena/aurora
 // Oxygen supplies green/red light; nitrogen supplies blue/purple fringes:
@@ -107,29 +112,79 @@ vec3 atmosphericLight(vec2 p) {
 
 `;
 
-const rainSeeds = Array.from({ length: 72 }, (_, index) => ({
+const rainSeeds = Array.from({ length: 192 }, (_, index) => ({
   x: ((index * .61803398875) % 1),
   y: ((index * .41421356237) % 1),
-  speed: .30 + (index % 7) * .037,
-  depth: .4 + (index % 5) * .15,
+  speed: .80 + (index * .754877666 % 1) * .42,
 }));
 const mod = (x, n) => ((x % n) + n) % n;
 
-export function drawRain(ctx, width, height, world, motion) {
-  if (world.rain < .003) return;
-  const length = Math.max(4, height * .013);
-  const slant = (.10 + world.wind * .37) * length;
-  ctx.save();
-  ctx.lineWidth = .65;
-  ctx.strokeStyle = `rgba(168, 193, 205, ${world.rain * (.10 + world.daylight * .15)})`;
-  ctx.beginPath();
-  for (const drop of rainSeeds) {
-    const t = world.seconds * drop.speed * Math.max(.35, motion);
-    const x = mod(drop.x + t * .07 + Math.sin(world.seconds / 90) * world.wind * .04, 1.1) * width;
-    const y = mod(drop.y + t, 1.12) * height - length;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x - slant * drop.depth, y - length * drop.depth);
+function drawRoofRain(ctx, width, height, world, motion, slant) {
+  const { x, y, scale } = cabinLayout(width, height);
+  const [ridge, back, , eave] = cabinGeometry.roofRight;
+  const slot = Math.floor(world.seconds / TAP_INTERVAL);
+  for (let index = slot - 1; index <= slot + 1; index++) {
+    const tap = roofTap(index, world.rain);
+    if (!tap) continue;
+    const age = world.seconds - tap.time;
+    if (age < -.12 || age > .25) continue;
+    const px = ridge[0] + (back[0] - ridge[0]) * tap.distance + (eave[0] - ridge[0]) * tap.slope;
+    const py = ridge[1] + (back[1] - ridge[1]) * tap.distance + (eave[1] - ridge[1]) * tap.slope;
+    const hitX = x + px * scale, hitY = y + py * scale;
+    const brightness = .50 + world.daylight * .34 + (world.moonlight ?? 0) * .13;
+    ctx.globalAlpha = brightness * tap.strength * motion * (1 - smooth(.08, .25, age));
+    ctx.beginPath();
+    if (age < 0) {
+      const fall = age * height * .65;
+      ctx.moveTo(hitX + slant * fall, hitY + fall);
+      ctx.lineTo(hitX + slant * (fall - 6), hitY + fall - 6);
+    } else {
+      const t = age / .25;
+      const spread = Math.max(2, 3.6 * scale) * t;
+      const rise = spread * 2.5 * (1 - t);
+      ctx.moveTo(hitX - spread, hitY - rise);
+      ctx.lineTo(hitX - spread * .57, hitY - rise * .53);
+      ctx.moveTo(hitX + spread, hitY - rise * 1.55);
+      ctx.lineTo(hitX + spread * .62, hitY - rise * .74);
+      ctx.moveTo(hitX - 1.4, hitY + .5);
+      ctx.lineTo(hitX + 1.4, hitY - .5);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
+}
+
+export function drawRain(ctx, width, height, world, motion = 1) {
+  if (world.rain < .0001) return;
+  const wind = sampleWind(world, .5) * Math.cos(world.gust?.[0] ?? 0);
+  const slant = .05 + wind * .54;
+  const wet = smooth(.009, .11, world.rain);
+  const density = .22 + .78 * Math.sqrt(world.rain);
+  const speed = Math.max(.25, motion);
+  const light = .12 + world.daylight * .19 + (world.moonlight ?? 0) * .07 + (world.lightning ?? 0) * .11;
+  ctx.save();
+  ctx.strokeStyle = 'rgb(196, 220, 229)';
+  ctx.lineWidth = .95;
+  if (!world.dream?.offshore) drawRoofRain(ctx, width, height, world, motion, slant);
+  // Let a few impacts precede the passing sheets. More distant drops have
+  // lower angular speeds and shorter streaks. A gust bends the path without
+  // rescaling elapsed time, so it can't suddenly teleport the rain.
+  for (let layer = 0; layer < 3 && wet > .001; layer++) {
+    const depth = .41 + .31 * layer;
+    const count = Math.round((96 - layer * 32) * density);
+    ctx.lineWidth = .43 + .24 * layer;
+    ctx.globalAlpha = light * wet * (.44 + .56 * density) * (.54 + .38 * depth) * (.4 + .6 * speed);
+    ctx.beginPath();
+    for (let index = 0; index < count; index++) {
+      const drop = rainSeeds[index + (layer === 0 ? 0 : layer === 1 ? 96 : 160)];
+      const phase = drop.y + world.seconds * speed * depth * drop.speed;
+      const y = (mod(phase, 1) * 1.12 - .06) * height;
+      const tilt = slant * (.9 + drop.y * .2);
+      const x = mod((drop.x + Math.floor(phase) * .381966) * (width + 32) + y * tilt, width + 32) - 16;
+      const length = Math.max(3, height * .018 * speed * depth * drop.speed);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - tilt * length, y - length);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }

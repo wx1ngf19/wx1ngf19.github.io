@@ -1,4 +1,5 @@
 import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-23';
+import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
 import { sampleSea } from '../scene/sea-state.js?v=reverie-1';
 import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-3';
 import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
@@ -22,6 +23,8 @@ export function createAmbience(button) {
   let enabled = false;
   let revision = 0;
   let birdSlot = -1;
+  let tapSlot = -1;
+  let tapNoise;
   const voices = new Set();
 
   function show(state) {
@@ -51,6 +54,7 @@ export function createAmbience(button) {
     const length = Math.ceil(context.sampleRate * 6);
     const overlap = Math.ceil(context.sampleRate * .18);
     const buffer = context.createBuffer(1, length, context.sampleRate);
+    tapNoise = buffer;
     const data = buffer.getChannelData(0);
     const tail = new Float32Array(overlap);
     let low = 0;
@@ -149,6 +153,39 @@ export function createAmbience(button) {
     }
   }
 
+  // Pick a brief resonant tap out of the same noise as the rain. Schedule
+  // slightly ahead on the existing ambience timer, never replay missed taps.
+  function patter(seconds, rain, cabinX) {
+    const slot = Math.floor((seconds + .21) / TAP_INTERVAL);
+    if (slot === tapSlot || rain < .0001 || rain > .24) return;
+    tapSlot = slot;
+    const tap = roofTap(slot, rain);
+    if (!tap || tap.time < seconds) return;
+    const when = context.currentTime + tap.time - seconds;
+    const source = context.createBufferSource();
+    source.buffer = tapNoise;
+    const tone = context.createBiquadFilter();
+    tone.type = 'bandpass';
+    tone.frequency.value = 950 + 1680 * tap.slope;
+    tone.Q.value = 2.4;
+    const envelope = context.createGain();
+    const peak = .23 * tap.strength * (1 - smooth(.06, .24, rain));
+    envelope.gain.setValueAtTime(0, when);
+    envelope.gain.linearRampToValueAtTime(peak, when + .003);
+    envelope.gain.exponentialRampToValueAtTime(.00001, when + .125);
+    source.connect(tone).connect(envelope);
+    const pan = context.createStereoPanner?.();
+    if (pan) {
+      pan.pan.value = (cabinX - .5) * 1.5;
+      envelope.connect(pan).connect(master);
+    } else envelope.connect(master);
+    voices.add(source);
+    source.onended = () => {
+      source.disconnect(); tone.disconnect(); envelope.disconnect(); pan?.disconnect(); voices.delete(source);
+    };
+    source.start(when, tap.distance * 5, .13);
+  }
+
   function update() {
     if (!enabled || document.hidden || context.state !== 'running') return;
     const world = sampleWorld();
@@ -163,6 +200,7 @@ export function createAmbience(button) {
     const wind = sampleWind(world, clearingX, 1);
     const sea = sampleSea(world, width * .66, height * .89, width, height);
     const rain = clamp(world.rain);
+    const [shower, reach, center, crosswind] = rainFront(world);
     const tide = clamp(world.tide ?? .5);
     const gust = clamp(world.gust?.[3] ?? wind);
     const dream = world.dream;
@@ -193,11 +231,14 @@ export function createAmbience(button) {
         : wake ? (leaving ? .42 + .4 * p : -.8 + 1.42 * smooth(.05, .74, p))
           : (shoreComposition.width * .34 * frame.scale / width - .5) * 1.4);
       target(layers.sea.pan, .16 * (1 - offshore) + .37 * fold * Math.sin(p * TAU));
-      target(layers.wind.pan, .32 * Math.sin(world.gust[0] + seconds * .17));
+      target(layers.wind.pan, .32 * Math.sin(world.gust[0] + seconds * .17) + center * shower * .76);
+      target(layers.rain.pan, center * 1.92 + crosswind * reach * .10 * Math.sin(world.gust[2]), .62);
     }
     target(layers.wind.gain, (.014 + wind * (.055 + gust * .032)) * (1 - .67 * snow));
     target(layers.wind.frequency, 1100 + wind * 850);
-    target(layers.rain.gain, rain * .105);
+    target(layers.rain.frequency, 960 + reach * 3200 + crosswind * 410, .66);
+    target(layers.rain.gain, rain * .105 + shower * (.016 + reach * .041), .67);
+    if (rain > 0 && !offshore && !fold) patter(seconds, rain, clearingX * .48);
     target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8)
       * (1 - offshore) ** 2 * (1 - fold * .94));
     const slot = Math.floor(seconds / 13);
