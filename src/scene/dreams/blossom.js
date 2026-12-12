@@ -1,4 +1,4 @@
-import { sampleWind } from '../../world/time.js?v=reverie-23';
+import { sampleWind, smooth } from '../../world/time.js?v=reverie-23';
 
 const TAU = 2 * Math.PI;
 const rootY = -51;
@@ -50,7 +50,7 @@ export function blossomTip(world, motion, position) {
 function foliage([, , width, height], index) {
   let state = 25997 + index * 5323;
   const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296);
-  const paths = Array.from({ length: 5 }, () => new Path2D());
+  const paths = Array.from({ length: 7 }, () => new Path2D());
   for (let i = 0; i < 23; i++) {
     const a = i * 2.4, radius = Math.sqrt(random());
     const x = Math.cos(a) * width * radius, y = Math.sin(a) * height * radius;
@@ -60,6 +60,11 @@ function foliage([, , width, height], index) {
     leaf.moveTo(x - span, y + 1);
     leaf.quadraticCurveTo(x - 1, y - 1.6, x + span, y - 1.6);
     leaf.quadraticCurveTo(x + .65, y + 1.7, x - span, y + 1);
+    if (y < 0) {
+      paths[5].moveTo(x - span, y + .1);
+      paths[5].quadraticCurveTo(x, y - 2.3, x + span, y - 1.6);
+      paths[5].quadraticCurveTo(x + .5, y - .25, x - span, y + .1);
+    }
     if (layer === 0 || random() < .22) continue;
     for (let j = 0; j < 5; j++) {
       const px = x + random() * 4.8 - 2.4, py = y - random() * 3.65;
@@ -69,7 +74,24 @@ function foliage([, , width, height], index) {
       path.ellipse(px, py, r, .48 + random() * .52, random() - .73, 0, TAU);
     }
   }
+  const twigs = paths[6];
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * .44 * width, y = -(random() + .56) * height;
+    const forkX = x * .63 + 1.1, forkY = y * .5;
+    twigs.moveTo(0, 0);
+    twigs.lineTo(forkX, forkY);
+    twigs.lineTo(x, y);
+    twigs.moveTo(forkX, forkY);
+    twigs.lineTo(x + 3.1, y + 1.8);
+  }
   return paths;
+}
+
+// Opening spreads from the upper branches, then moves into the shade.
+// Each tuft expands around its own joint, maintaining contact in a gust.
+function opening(i, bloom) {
+  const delay = .32 * (sprays[i][1] + 104) / 26 + .24 * Math.sin(i * 7.4) ** 2;
+  return smooth(delay, delay + .44, bloom);
 }
 
 let leaves;
@@ -143,32 +165,61 @@ export function drawBlossom(ctx, colors, world, motion, position) {
     ctx.globalAlpha = alpha;
   }
   leaves ??= sprays.map(foliage);
-  const hues = [colors.forest, colors.crowns, colors.silver, colors.pale, colors.sunlit];
+  const { bloom, bare, copper, frost, wave, returning } = colors.growth;
+  const hues = [colors.underleaf, colors.leaf, colors.silver, colors.pale, colors.sunlit, colors.ice];
   for (let i = 0; i < sprays.length; i++) {
     const [x, y, , , angle] = sprays[i];
     const sway = wind * Math.sin(seconds * 2.8 + i * .9 - x * .086);
+    const flowers = opening(i, bloom);
+    const cold = smooth(.04, .97, bare + .19 * Math.sin(i * 5.67) * bare);
+    const spread = 1.04 + .10 * Math.sin(i * 2.6 + wave * 4.7) - cold * .78
+      - .22 * copper * (1 - returning) + .10 * flowers;
     ctx.save();
     ctx.translate(...point(x, y));
     ctx.rotate(angle + .105 * sway);
+    if (cold > .02) {
+      ctx.globalAlpha = alpha * cold;
+      ctx.lineWidth = .73;
+      ctx.strokeStyle = colors.shadow;
+      ctx.stroke(leaves[i][6]);
+      if (frost > .01) {
+        ctx.translate(0, -.64);
+        ctx.strokeStyle = colors.ice;
+        ctx.globalAlpha *= frost;
+        ctx.stroke(leaves[i][6]);
+        ctx.translate(0, .64);
+      }
+      ctx.globalAlpha = alpha * (1 - .90 * cold);
+    }
+    ctx.scale(spread, spread * (1 + .16 * world.warmth));
     for (let j = 0; j < hues.length; j++) {
       if (j === 2) ctx.translate(sway * .84, sway * .38);
-      if (j === 4) ctx.translate(sun * .97, .25 * sway);
+      if (j === 3) ctx.globalAlpha = alpha * flowers;
+      if (j === 4) ctx.translate(sun * .75, .25 * sway);
+      if (j === 5) ctx.globalAlpha = alpha * frost * (1 - flowers * .78);
+      if (ctx.globalAlpha < .004) continue;
       ctx.fillStyle = hues[j];
       ctx.fill(leaves[i][j]);
     }
     ctx.restore();
   }
-  // The gust carries a few petals past the darker needles below.
+  // Light petals give way to heavier, tumbling leaves as the crown thins.
   if (motion > .5) {
-    ctx.fillStyle = colors.sunlit;
-    for (let i = 0; i < 8; i++) {
-      const q = ((seconds / (6.5 + i * .45) + i * .381) % 1 + 1) % 1;
-      const [x, y] = point(...sprays[i + 3]);
-      const twirl = Math.sin(seconds * 3.1 + i);
-      ctx.globalAlpha = alpha * Math.sin(q * Math.PI) * (.32 + wind * .63);
+    for (let i = 0; i < 16; i++) {
+      const leaf = i % 2 === 1;
+      const branch = i * 5 % sprays.length;
+      const amount = leaf ? copper * (1 - returning) : opening(branch, bloom);
+      if (amount < .01) continue;
+      const t = seconds / ((leaf ? 4.6 : 6.2) + i * .22) + i * .381;
+      const q = t - Math.floor(t);
+      const [x, y] = point(...sprays[branch]);
+      const twirl = Math.sin(seconds * (leaf ? 4.6 : 3.1) + i);
+      const travel = q * (11 + wind * 58) + Math.sin(q * 9 + i) * (leaf ? 5 : 3);
+      const fall = q * (30 + q * 12) + 1.6 * Math.sin(i + q * 12);
+      ctx.globalAlpha = alpha * amount * Math.sin(q * Math.PI) * (.32 + wind * .63);
+      ctx.fillStyle = leaf ? colors.silver : colors.sunlit;
       ctx.beginPath();
-      ctx.ellipse(x + q * (14 + wind * 58) + 3 * twirl, y + q * q * 46 + 1.4 * Math.sin(i + q * 12),
-        .8 + .5 * twirl, .46, twirl, 0, TAU);
+      ctx.ellipse(x + travel, y + fall, (leaf ? 1.5 : .9) + .5 * twirl, .48, twirl, 0, TAU);
       ctx.fill();
     }
   }

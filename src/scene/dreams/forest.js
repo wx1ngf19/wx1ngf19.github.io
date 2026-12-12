@@ -3,8 +3,8 @@ import { shoreGeometry, shoreComposition } from '../geometry/shore.js?v=reverie-
 import { cabinGeometry } from '../geometry/cabin.js?v=reverie-8';
 import { groundLights, lightAt, projectShadow } from '../lighting.js?v=reverie-24';
 import { cabinLayout } from '../camp.js?v=reverie-26';
-import { seedOrigin } from './ridge.js?v=reverie-3';
-export { drawRidge } from './ridge.js?v=reverie-3';
+import { seedOrigin } from './ridge.js?v=reverie-4';
+export { drawRidge } from './ridge.js?v=reverie-4';
 
 const TAU = Math.PI * 2;
 const root = [435, 937];

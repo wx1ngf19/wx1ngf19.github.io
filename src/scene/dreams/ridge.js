@@ -1,6 +1,6 @@
-import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
+import { DAY_SECONDS, SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
 import { sampleSea } from '../sea-state.js?v=reverie-1';
-import { blossomTip, drawBlossom } from './blossom.js?v=reverie-1';
+import { blossomTip, drawBlossom } from './blossom.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -73,6 +73,22 @@ function oval(ctx, color, x, y, rx, ry, bearing = 0) {
   ctx.fill();
 }
 
+// The island's voyage and the seasons run on different calendars. The
+// first flowers come home with the seed, then the weather takes over.
+function growth(world) {
+  const { season, wetness, warmth, memory, seconds } = world;
+  const days = seconds / DAY_SECONDS;
+  const wave = .5 + .5 * Math.sin(days * 1.43 + .8 * Math.cos(days * .53));
+  const returning = world.dream?.kind === 'return' ? 1 : memory.seed;
+  const spring = smooth(.07, .24, season) * (1 - smooth(.27, .44, season));
+  const copper = smooth(.51, .72, season) * (1 - smooth(.79, .95, season));
+  const bare = world.cold * (1 - returning);
+  const bloom = Math.max(returning, spring * (.65 + wave * .35),
+    smooth(.58, .98, wave) * warmth * (.32 + wetness * .46));
+  const frost = Math.max(memory.frost, world.frost, world.cold * (.17 + .47 * wetness));
+  return { bloom, copper, bare, frost, wave, returning, spring };
+}
+
 // All surfaces are opaque, even against the sun. Atmospheric depth is a
 // change of colour, so the solar disk never shows through the creature.
 function palette(world) {
@@ -82,6 +98,12 @@ function palette(world) {
   const mist = Math.min(.85, .085 + world.fog * .88 + world.rain * .24);
   const sky = world.skyTint;
   const light = world.moonlight;
+  const growthState = growth(world);
+  const { copper, spring, wave, bare, returning } = growthState;
+  const dry = copper * (1 - .26 * world.wetness);
+  const autumn = dry * (1 - returning);
+  const flush = spring * (1 - returning) * (.24 + wave * .76);
+  const water = world.wetness;
   function tint(r, g, b, petals = 0) {
     const dusk = world.twilight * (1 - world.rain);
     const moon = light * (.32 + g / 94);
@@ -93,11 +115,74 @@ function palette(world) {
   }
   return {
     shadow: tint(30, 57, 69), rock: tint(52, 79, 85), seam: tint(84, 107, 106),
-    forest: tint(38, 77, 75), mist: tint(67, 100, 93), crowns: tint(91, 119, 96),
+    forest: tint(38 + dry * 19, 77 - 10 * water, 75 - dry * 14),
+    mist: tint(67 + dry * 41, 100 + 10 * spring - 12 * water, 93 - dry * 18),
+    crowns: tint(91 + dry * 58 + spring * 14, 119 + spring * 17, 96 - dry * 28),
     skin: tint(39, 77, 93), belly: tint(94, 135, 139), edge: tint(136, 172, 157),
-    silver: tint(138, 163, 137, .15), pale: tint(210, 210, 189, .6),
-    sunlit: tint(254, 246, 220, 1), carriedLight,
+    underleaf: tint(42 + 67 * autumn, 86 - 27 * autumn, 68 - 28 * autumn),
+    leaf: tint(75 + 112 * autumn + 38 * spring, 128 - 66 * autumn + 20 * spring, 87 - 39 * autumn + 18 * bare),
+    silver: tint(138 + 107 * autumn, 177 - (23 + 41 * copper) * autumn, 110 + 45 * bare - 59 * autumn, .15),
+    pale: tint(211 + 23 * flush, 211 - 61 * flush, 189 - 45 * flush, .6),
+    sunlit: tint(254, 246 - 39 * flush, 220 - 25 * flush, 1),
+    heath: tint(88 + 90 * dry + 13 * spring, 118 - 36 * dry, 91 - 38 * dry),
+    tips: tint(149 + 78 * dry + 36 * spring, 169 - 41 * dry + 17 * spring, 115 - 49 * dry + 46 * spring),
+    ice: tint(204, 225, 227), foam: tint(169, 206, 203),
+    carriedLight, growth: growthState,
   };
+}
+
+// Small stands of deciduous scrub break up the dark conifers. The same
+// clumps stay rooted on each ledge as the wind, leaf colour and rime change.
+let thickets;
+function scrub([centre, spread]) {
+  const layers = Array.from({ length: 4 }, () => new Path2D());
+  for (let i = 0; i < 23; i++) {
+    const seed = centre * 37 + i * 127;
+    const x = centre + spread * (noise(seed) * 2 - 1);
+    const y = flank(x) + 4 + noise(seed + 1) * 7;
+    const r = 1.5 + 5.1 * noise(seed + 2);
+    for (let j = 0; j < 7; j++) {
+      const n = seed + j * 8;
+      const px = x + r * (noise(n + 3) - .5) * 1.45;
+      const py = y - r * (.24 + noise(n + 4) * .76);
+      const path = layers[j < 3 ? 0 : j < 5 ? 1 : 2];
+      path.moveTo(x - r * .47, y);
+      path.lineTo(px - 1, py + .52);
+      path.lineTo(px + 1.2, py - .9);
+      path.lineTo(px + 1, py + 1.3);
+      path.lineTo(x + r * .62, y - .6);
+      if (py < y - .79 * r) {
+        layers[3].moveTo(px - 1.5, py + .64);
+        layers[3].lineTo(px + 2.2, py - 1.3);
+        layers[3].lineTo(px + .4, py + 1.2);
+      }
+    }
+  }
+  return { centre, layers };
+}
+
+function heath(ctx, colors, wind, time) {
+  const { frost, copper, spring, wave } = colors.growth;
+  thickets ??= [[-93, 20], [-58, 8], [-35, 13], [7, 18], [32, 8], [81, 21]].map(scrub);
+  for (const { centre, layers } of thickets) {
+    ctx.save();
+    ctx.fillStyle = colors.forest;
+    ctx.fill(layers[0]);
+    ctx.translate(wind * (.6 + Math.sin(time * 1.23 - centre * .052)) * .85, 0);
+    ctx.fillStyle = colors.heath;
+    ctx.fill(layers[1]);
+    ctx.globalAlpha = .35 + .25 * wave + .32 * Math.max(copper, spring);
+    ctx.fillStyle = colors.crowns;
+    ctx.fill(layers[2]);
+    ctx.fillStyle = colors.tips;
+    ctx.fill(layers[3]);
+    if (frost > .01) {
+      ctx.globalAlpha = frost;
+      ctx.fillStyle = colors.ice;
+      ctx.fill(layers[3]);
+    }
+    ctx.restore();
+  }
 }
 
 function timber(ctx, colors, wind, time) {
@@ -134,6 +219,7 @@ function timber(ctx, colors, wind, time) {
     [14, -33], [56, -42], [29, -26], [13, -11], [-54, -2]]);
   facet(ctx, colors.forest, [[-75, -13], [-36, -17], [11, -37], [40, -40],
     [77, -31], [113, -15], [65, -22], [12, -17]]);
+  heath(ctx, colors, wind, time);
   for (let i = 0; i < 33; i++) {
     const x = -130 + 8 * i, y = flank(x) * (.19 + .49 * noise(i * 71));
     const face = 5 + noise(i * 53) * 19;
@@ -273,10 +359,71 @@ function layer(w, h) {
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
+// Rain retained by the soil drains through a notch above the eastern shelf.
+// Both drops end on a ledge or below the existing, moving waterline.
+function cascade(ctx, colors, seconds, flow, motion) {
+  const time = seconds * motion;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [x, y, dx, depth] of [[51, -34, -4, 13], [46, -21, 1.7, 26]]) {
+    ctx.globalAlpha = flow * .61;
+    ctx.fillStyle = colors.foam;
+    ctx.beginPath();
+    ctx.moveTo(x - 1, y);
+    ctx.quadraticCurveTo(x + dx, y + 3, x + dx - 1.6 * flow, y + depth);
+    ctx.lineTo(x + dx + 2.2 * flow, y + depth);
+    ctx.quadraticCurveTo(x + dx, y + 6, x + 1.9 * flow, y);
+    ctx.fill();
+    ctx.strokeStyle = colors.ice;
+    for (let i = 0; i < 9; i++) {
+      const t = time * (1.09 + .4 * noise(i * 179)) + i * .618;
+      const q = t - Math.floor(t);
+      const px = x + dx * (2 - q) * q + flow * (noise(53 * i) - .5) * 3 * q;
+      const py = y + depth * (.28 * q + .72 * q * q);
+      ctx.globalAlpha = flow * Math.sin(Math.PI * q) * .80;
+      ctx.lineWidth = .48 + .57 * q;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + dx * .15 * (1 - q), py + .64 + 3 * q);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = flow * .69;
+  oval(ctx, colors.foam, 46, -21, 4, 1.2);
+  oval(ctx, colors.foam, 48, -1, 5 + motion * Math.sin(time * 6), 1.7);
+  ctx.restore();
+}
+
+// On quiet warm nights, scattered fireflies lift from the gorse. Their
+// different flash periods let a few lights drift into the branches together.
+function fireflies(ctx, world, motion) {
+  const { seconds, night, warmth, wind, humidity, rain, fog, moonlight } = world;
+  const light = night * smooth(.50, .92, warmth) * (1 - smooth(.32, .65, wind))
+    * smooth(.35, .64, humidity) * (1 - rain) * (1 - fog) * (1 - moonlight * .65);
+  if (light < .025) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 37; i++) {
+    const n = 731 * i;
+    const a = seconds * (.67 + noise(n + 1) * .68) + TAU * noise(n);
+    const pulse = .5 + .5 * Math.sin(1.64 * a);
+    const glow = light * (.18 + motion * (pulse ** 3 - .18));
+    if (glow < .017) continue;
+    const x = -28 + (noise(n + 2) - .5) * 146 + motion * Math.sin(a) * 6;
+    const y = flank(x) - 36 * noise(n + 3) ** 2 + motion * Math.sin(a * .63) * 5;
+    ctx.globalAlpha = glow * .13;
+    oval(ctx, '#becb57', x, y, 3.4, 3.4);
+    ctx.globalAlpha = glow;
+    oval(ctx, '#ffe897', x, y, .87, .78);
+  }
+  ctx.restore();
+}
+
 function paintIsland(base, world, motion) {
   const bloom = world.memory.bloom;
   const asleep = base.awake === 0;
-  const stamp = asleep && !bloom ? Math.floor(world.seconds * 6) * 4 : Math.floor(world.seconds * 24);
+  const flow = smooth(.07, .52, world.wetness) * (1 - world.cold) * (1 - base.awake);
+  const stamp = asleep && !bloom && flow < .01 ? Math.floor(world.seconds * 6) * 4 : Math.floor(world.seconds * 24);
   plate ??= layer(width, height);
   if (plate.stamp === stamp && plate.asleep === asleep && plate.motion === motion) return plate.canvas;
   const { canvas, ctx } = plate;
@@ -303,7 +450,9 @@ function paintIsland(base, world, motion) {
     ctx.restore();
   }
   ctx.drawImage(hillside.canvas, -190, -100, 360, 110);
+  if (flow > .01) cascade(ctx, colors, world.seconds, flow, motion);
   if (bloom) drawBlossom(ctx, colors, world, motion, base.position);
+  if (world.night > .01) fireflies(ctx, world, motion);
   plate.stamp = stamp;
   plate.asleep = asleep;
   plate.motion = motion;
