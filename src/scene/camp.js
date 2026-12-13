@@ -3,8 +3,9 @@ import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-24';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-3';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-4';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
+import { drawStrand } from './strand.js?v=reverie-1';
 import { sampleWind } from '../world/time.js?v=reverie-23';
 
 const TAU = Math.PI * 2;
@@ -73,6 +74,7 @@ function conditions(world) {
     waves: world.waves,
     solarView: world.solarView,
     weatherStory: world.weatherStory,
+    coast: world.coast,
     dream: world.dream,
     skyLight: skyLight(world),
     gust: world.gust,
@@ -601,6 +603,7 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
 
   drawTidalSecrets(ctx, terrain, weather, { width, height, frame, coast, motion });
   shore(ctx, terrain, x, y, size, flicker, weather, time);
+  drawStrand(ctx, terrain, world, motion);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather, width / frame.scale);
   for (const tree of terrain.trees) {

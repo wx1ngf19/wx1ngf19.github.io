@@ -1,9 +1,9 @@
-import { DAY_SECONDS, SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
-import { sampleSea } from '../sea-state.js?v=reverie-1';
-import { blossomTip, drawBlossom } from './blossom.js?v=reverie-2';
+import { islandGrowth, mix } from '../../world/basin.js?v=reverie-1';
+import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
+import { sampleSea } from '../sea-state.js?v=reverie-2';
+import { blossomTip, drawBlossom } from './blossom.js?v=reverie-3';
 
 const TAU = Math.PI * 2;
-const mix = (a, b, t) => a + (b - a) * t;
 function noise(n) {
   let bits = Math.imul(n ^ 241113, 0x45d9f3b);
   bits = Math.imul(bits ^ bits >>> 16, 0x45d9f3b);
@@ -38,10 +38,24 @@ export function seedOrigin(w, h, world, motion) {
   return [base.x + x * base.scale, base.y + (y - base.lift) * base.scale];
 }
 
-function flank(x) {
+// The sheltered summit and the two water contacts are hard rock.
+// The softer outer ledges respond to the same load as the submerged bed.
+function retreat(x, coast) {
+  if (!coast) return 0;
+  const soft = smooth(55, 106, Math.abs(x)) * (1 - smooth(127, 152, Math.abs(x)));
+  const { a, b, t, erosion, storm } = coast;
+  const i = Math.round((x + 182) / 342 * (a.sand.length - 1));
+  const deposit = mix(a.sand[i], b.sand[i], t);
+  return soft * Math.max(-3, Math.min(5, (erosion - .066) * 30 + 12 * storm - 28 * deposit));
+}
+
+export function flank(x, coast) {
   for (let i = 1; i < ridge.length; i++) {
     const [x1, y1] = ridge[i], [x0, y0] = ridge[i - 1];
-    if (x <= x1) return mix(y0, y1, (x - x0) / (x1 - x0));
+    if (x <= x1) {
+      const t = (x - x0) / (x1 - x0);
+      return mix(y0 + retreat(x0, coast), y1 + retreat(x1, coast), t);
+    }
   }
   return 0;
 }
@@ -55,7 +69,7 @@ export function waterLight(width, height, world, motion, source, radius) {
   const y = ((1 - source[1]) * height - island.y) / island.scale + island.lift;
   const r = radius * height / island.scale;
   const inside = smooth(-182 - r, -182 + r, x) * (1 - smooth(160 - r, 160 + r, x));
-  return 1 - inside * smooth(-r, r, y - flank(x));
+  return 1 - inside * smooth(-r, r, y - flank(x, world.coast));
 }
 
 function facet(ctx, color, points) {
@@ -73,22 +87,6 @@ function oval(ctx, color, x, y, rx, ry, bearing = 0) {
   ctx.fill();
 }
 
-// The island's voyage and the seasons run on different calendars. The
-// first flowers come home with the seed, then the weather takes over.
-function growth(world) {
-  const { season, wetness, warmth, memory, seconds } = world;
-  const days = seconds / DAY_SECONDS;
-  const wave = .5 + .5 * Math.sin(days * 1.43 + .8 * Math.cos(days * .53));
-  const returning = world.dream?.kind === 'return' ? 1 : memory.seed;
-  const spring = smooth(.07, .24, season) * (1 - smooth(.27, .44, season));
-  const copper = smooth(.51, .72, season) * (1 - smooth(.79, .95, season));
-  const bare = world.cold * (1 - returning);
-  const bloom = Math.max(returning, spring * (.65 + wave * .35),
-    smooth(.58, .98, wave) * warmth * (.32 + wetness * .46));
-  const frost = Math.max(memory.frost, world.frost, world.cold * (.17 + .47 * wetness));
-  return { bloom, copper, bare, frost, wave, returning, spring };
-}
-
 // All surfaces are opaque, even against the sun. Atmospheric depth is a
 // change of colour, so the solar disk never shows through the creature.
 function palette(world) {
@@ -98,7 +96,7 @@ function palette(world) {
   const mist = Math.min(.85, .085 + world.fog * .88 + world.rain * .24);
   const sky = world.skyTint;
   const light = world.moonlight;
-  const growthState = growth(world);
+  const growthState = islandGrowth(world);
   const { copper, spring, wave, bare, returning } = growthState;
   const dry = copper * (1 - .26 * world.wetness);
   const autumn = dry * (1 - returning);
@@ -161,11 +159,12 @@ function scrub([centre, spread]) {
   return { centre, layers };
 }
 
-function heath(ctx, colors, wind, time) {
+function heath(ctx, colors, wind, time, coast) {
   const { frost, copper, spring, wave } = colors.growth;
   thickets ??= [[-93, 20], [-58, 8], [-35, 13], [7, 18], [32, 8], [81, 21]].map(scrub);
   for (const { centre, layers } of thickets) {
     ctx.save();
+    ctx.translate(0, retreat(centre, coast));
     ctx.fillStyle = colors.forest;
     ctx.fill(layers[0]);
     ctx.translate(wind * (.6 + Math.sin(time * 1.23 - centre * .052)) * .85, 0);
@@ -185,7 +184,8 @@ function heath(ctx, colors, wind, time) {
   }
 }
 
-function timber(ctx, colors, wind, time) {
+function timber(ctx, colors, wind, time, coast) {
+  const profile = ridge.map(([x, y]) => [x, y + retreat(x, coast)]);
   // A narrow strip of distant conifers rises behind the basalt ledges.
   for (let row = 0; row < 2; row++) {
     const count = row ? 79 : 115;
@@ -194,7 +194,7 @@ function timber(ctx, colors, wind, time) {
     for (let i = 0; i < count; i++) {
       const n = 117 * i + row;
       const x = -150 + (i + noise(n)) / count * 276;
-      const y = flank(x) + 3;
+      const y = flank(x, coast) + 3;
       const h = (6 + noise(n + 3) ** 3 * 21) * (row ? .75 : 1.1);
       const r = h * (.12 + noise(n + 8) * .092);
       const bend = wind * h * (.043 + .038 * Math.sin(time * 1.23 - x * .052 + noise(n + 4)));
@@ -213,15 +213,15 @@ function timber(ctx, colors, wind, time) {
     }
     ctx.fill();
   }
-  facet(ctx, colors.rock, [...ridge, [151, 7], [-165, 8]]);
-  facet(ctx, colors.mist, [...ridge.slice(3, 15), [-7, -42], [-47, -35], [-80, -22], [-116, -19]]);
+  facet(ctx, colors.rock, [...profile, [151, 7], [-165, 8]]);
+  facet(ctx, colors.mist, [...profile.slice(3, 15), [-7, -42], [-47, -35], [-80, -22], [-116, -19]]);
   facet(ctx, colors.shadow, [[-148, -2], [-82, -24], [-65, -21], [-23, -36],
     [14, -33], [56, -42], [29, -26], [13, -11], [-54, -2]]);
   facet(ctx, colors.forest, [[-75, -13], [-36, -17], [11, -37], [40, -40],
     [77, -31], [113, -15], [65, -22], [12, -17]]);
-  heath(ctx, colors, wind, time);
+  heath(ctx, colors, wind, time, coast);
   for (let i = 0; i < 33; i++) {
-    const x = -130 + 8 * i, y = flank(x) * (.19 + .49 * noise(i * 71));
+    const x = -130 + 8 * i, y = flank(x, coast) * (.19 + .49 * noise(i * 71));
     const face = 5 + noise(i * 53) * 19;
     facet(ctx, i % 4 ? colors.rock : colors.seam,
       [[x - face, y * .7], [x, y], [x - face * .9, y * .41], [x - 1.75 * face, 3]]);
@@ -229,7 +229,7 @@ function timber(ctx, colors, wind, time) {
     for (let j = 0; j < 5; j++) {
       const dx = noise(i * 37 + j) * face;
       const px = x - dx, py = y + dx * .15;
-      const height = Math.min(py - flank(px) + 12, 4 + noise(i * 59 + j) * 9);
+      const height = Math.min(py - flank(px, coast) + 12, 4 + noise(i * 59 + j) * 9);
       facet(ctx, j === 2 ? colors.mist : colors.forest,
         [[px - 2.3, py + 1], [px, py - height], [px + 2.5, py + .6]]);
     }
@@ -422,7 +422,7 @@ function fireflies(ctx, world, motion) {
 function paintIsland(base, world, motion) {
   const bloom = world.memory.bloom;
   const asleep = base.awake === 0;
-  const flow = smooth(.07, .52, world.wetness) * (1 - world.cold) * (1 - base.awake);
+  const flow = smooth(.07, .52, world.wetness + 1.7 * (world.coast?.rain ?? 0)) * (1 - world.cold) * (1 - base.awake);
   const stamp = asleep && !bloom && flow < .01 ? Math.floor(world.seconds * 6) * 4 : Math.floor(world.seconds * 24);
   plate ??= layer(width, height);
   if (plate.stamp === stamp && plate.asleep === asleep && plate.motion === motion) return plate.canvas;
@@ -436,7 +436,7 @@ function paintIsland(base, world, motion) {
     hillside.colors = palette(world);
     paint.setTransform(detail, 0, 0, detail, 190 * detail, 100 * detail);
     paint.clearRect(-190, -100, 360, 110);
-    timber(paint, hillside.colors, sampleWind(world, base.position, .72) * motion, world.seconds);
+    timber(paint, hillside.colors, sampleWind(world, base.position, .72) * motion, world.seconds, world.coast);
     hillside.stamp = slow;
     hillside.motion = motion;
   }

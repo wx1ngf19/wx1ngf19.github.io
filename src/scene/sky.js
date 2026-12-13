@@ -1,11 +1,12 @@
 import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
-import { atmosphereSource } from './atmosphere.js?v=reverie-25';
+import { atmosphereSource } from './atmosphere.js?v=reverie-26';
 import { daylightSource } from './daylight.js?v=reverie-24';
 import { wonderSource } from './wonders.js?v=reverie-1';
 import { weatherSource } from './weather.js?v=reverie-8';
 import { ringSource } from './dreams/rings.js?v=reverie-2';
 import { cometSource } from './dreams/comet.js?v=reverie-1';
-import { oceanSource } from './ocean.js?v=reverie-6';
+import { echoSource } from './dreams/echoes.js?v=reverie-1';
+import { oceanSource } from './ocean.js?v=reverie-7';
 import { tideSource } from './dreams/tides.js?v=reverie-2';
 import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
 
@@ -140,6 +141,7 @@ ${ringSource}
 ${cometSource}
 ${weatherSource}
 ${atmosphereSource}
+${echoSource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);
@@ -182,6 +184,8 @@ vec3 sky(vec2 p, float aspect) {
     color += deepSkyWonder(p, aspect) * stellarVisibility * (1.0 - uDream.z);
   }
 
+  if (uTrace.y > 0.001) color += uTrace.y * rememberedStorm(p, aspect);
+  if (uTrace.z > 0.001) color += uTrace.z * tideOfGlass(p, h);
   if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
   if (uComet.w > 0.001) color += returningComet(p, aspect);
   color += atmosphericLight(p);

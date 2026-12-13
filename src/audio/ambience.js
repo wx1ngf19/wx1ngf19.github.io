@@ -1,7 +1,8 @@
+import { basin } from '../world/basin.js?v=reverie-1';
 import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-23';
 import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
-import { sampleSea } from '../scene/sea-state.js?v=reverie-1';
-import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-3';
+import { sampleSea } from '../scene/sea-state.js?v=reverie-2';
+import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-4';
 import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
 
 const TAU = Math.PI * 2;
@@ -199,6 +200,7 @@ export function createAmbience(button) {
   function update() {
     if (!enabled || document.hidden || context.state !== 'running') return;
     const world = sampleWorld();
+    world.coast = basin.at(world.seconds);
     const seconds = world.seconds;
     const silence = world.dream?.silence ?? 0;
     target(master.gain, .32 * (1 - silence), silence > 0 ? .23 : 1.1);
@@ -230,9 +232,9 @@ export function createAmbience(button) {
       rocks = Math.max(rocks, rock.exposure * (.79 * wave.crest + .33 * wave.surge));
     }
     const wash = offshore * (.38 + .62 * sea.surge) + wake * .83 + rocks * (1 - offshore) * (1 - fold) * .81;
-    const surf = .048 + sea.energy * .037 + (.5 + .5 * sea.height) * (.018 + tide * .011);
+    const surf = .048 + .042 * world.coast.swell + sea.energy * .037 + (.5 + .5 * sea.height) * (.018 + tide * .011);
     target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow), .55);
-    target(layers.sea.frequency, 680 + sea.energy * 460 + sea.crest * 245 + offshore * 320 - fold * 340, .35);
+    target(layers.sea.frequency, 680 - 280 * world.coast.swell + sea.energy * 460 + sea.crest * 245 + offshore * 320 - fold * 340, .35);
     target(layers.wash.gain, wash * .045, .18);
     target(layers.wash.frequency, 1500 + 1300 * wash, .2);
     if (layers.sea.pan) {

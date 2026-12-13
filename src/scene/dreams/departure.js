@@ -1,8 +1,8 @@
-import { cabinLayout } from '../camp.js?v=reverie-26';
+import { cabinLayout } from '../camp.js?v=reverie-27';
 import { foregroundFrame, shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { entryGeometry } from '../geometry/cabin.js?v=reverie-8';
 import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-23';
-import { sampleSea } from '../sea-state.js?v=reverie-1';
+import { sampleSea } from '../sea-state.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;

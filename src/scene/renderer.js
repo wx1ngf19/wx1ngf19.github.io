@@ -1,12 +1,14 @@
-import { drawCamp } from './camp.js?v=reverie-26';
-import { seaForcing } from './sea-state.js?v=reverie-1';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-24';
-import { drawRain } from './atmosphere.js?v=reverie-25';
-import { fragmentSource } from './sky.js?v=reverie-26';
+import { basin } from '../world/basin.js?v=reverie-1';
+import { createEchoes } from './dreams/echoes.js?v=reverie-1';
+import { drawCamp } from './camp.js?v=reverie-27';
+import { seaForcing } from './sea-state.js?v=reverie-2';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-25';
+import { drawRain } from './atmosphere.js?v=reverie-26';
+import { fragmentSource } from './sky.js?v=reverie-27';
 import { rainFront } from '../world/rainfront.js?v=reverie-1';
 import { ringState, ringTransmission, drawRingShadow } from './dreams/rings.js?v=reverie-2';
 import { cometAt, drawComet } from './dreams/comet.js?v=reverie-1';
-import { drawShoal } from './dreams/shoal.js?v=reverie-2';
+import { drawShoal } from './dreams/shoal.js?v=reverie-3';
 import { drawLibrary } from './dreams/library.js?v=reverie-3';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
 import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-23';
@@ -18,12 +20,12 @@ import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-2';
 import { drawPelagic } from './dreams/pelagic.js?v=reverie-2';
 import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-3';
 import { drawLeaf } from './dreams/leaf.js?v=reverie-2';
-import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-5';
-import { waterLight } from './dreams/ridge.js?v=reverie-4';
-import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-4';
+import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-6';
+import { waterLight } from './dreams/ridge.js?v=reverie-5';
+import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-5';
 import { drawTimeSteps } from './dreams/steps.js?v=reverie-1';
 import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-2';
-import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-4';
+import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-5';
 
 
 const vertexSource = `
@@ -97,6 +99,7 @@ function makeRenderer(canvas) {
   let frameCount = 0, frameTotal = 0;
   // The sea borrows one small image of the actual sky, four times a second.
   // This avoids evaluating the atmospheric shader again for every water pixel.
+  const echoes = createEchoes(gl, program);
   const reflection = gl.createTexture();
   const mirror = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_2D, reflection);
@@ -166,6 +169,7 @@ function makeRenderer(canvas) {
       // Sample the apparent disc once per frame. A bright bank can still
       // reflect in the waves when a hidden sun no longer makes glints.
       const aspect = viewportWidth / viewportHeight;
+      echoes.update(world, aspect);
       const waterSource = (source, radius) => {
         const [x, y] = source;
         if (y < SEA_LEVEL - radius) return 0;
@@ -231,6 +235,7 @@ function makeRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     destroy() {
+      echoes.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
       gl.deleteFramebuffer(mirror);
@@ -536,6 +541,7 @@ export function createUniverse(surface, starCanvas) {
 
   function draw() {
     world = sampleWorld();
+    world.coast = basin.at(world.seconds);
     world.comet = cometAt(world);
     if (motionAmount <= .5 && world.comet.shower) world.comet.veil = 0;
     world.rings = ringState(world, renderer ? world.comet.veil : 1);

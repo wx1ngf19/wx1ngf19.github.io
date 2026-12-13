@@ -130,6 +130,8 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     color += vec3(0.012, 0.27, 0.39) * livingFoam * uPhenomena.z * smoothstep(0.012, 0.10, depth);
   }
 
+  if (uTrace.x > 0.001) color += uTrace.x * lostShore(p, aspect, depth, crest, chop, fleck);
+
   float age = uTime - uRipple.z;
   if (age >= 0.0 && age < 5.0) {
     vec2 center = vec2((uRipple.x - 0.5) * aspect, uRipple.y);

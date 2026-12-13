@@ -1,6 +1,6 @@
 import { sampleWind, smooth } from '../world/time.js?v=reverie-23';
 import { TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
-import { cabinLayout } from './camp.js?v=reverie-26';
+import { cabinLayout } from './camp.js?v=reverie-27';
 import { cabinGeometry } from './geometry/cabin.js?v=reverie-8';
 
 // NOAA describes arcs, folded ray curtains and diffuse pulsating patches:

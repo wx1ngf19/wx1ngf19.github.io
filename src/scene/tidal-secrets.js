@@ -1,5 +1,5 @@
 import { smooth } from '../world/time.js?v=reverie-23';
-import { sampleSea } from './sea-state.js?v=reverie-1';
+import { sampleSea } from './sea-state.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));

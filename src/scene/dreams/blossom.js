@@ -41,8 +41,14 @@ function breeze(world, motion, position) {
   };
 }
 
+// The crown contracts towards its roots as the island prepares to leave.
+// Keep the departing seed attached to the same moving tip.
+const crownScale = memory => Math.sqrt(memory.bloom);
+
 export function blossomTip(world, motion, position) {
-  return breeze(world, motion, position)(...sprays[3]);
+  const [x, y] = breeze(world, motion, position)(...sprays[3]);
+  const scale = crownScale(world.memory);
+  return [-31 + (x + 31) * scale, rootY + (y - rootY) * scale];
 }
 
 // Build the fine silhouettes once. Each spray has shadow, silver leaves,
@@ -101,7 +107,11 @@ export function drawBlossom(ctx, colors, world, motion, position) {
   const wind = sampleWind(world, position, .72) * motion;
   const sun = world.solarView[0];
   ctx.save();
-  ctx.globalAlpha *= memory.bloom;
+  const scale = crownScale(memory);
+  ctx.translate(-31, rootY);
+  ctx.scale(scale, scale);
+  ctx.translate(31, -rootY);
+  ctx.globalAlpha *= smooth(0, .035, memory.bloom);
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * .46;
   ctx.fillStyle = colors.forest;
