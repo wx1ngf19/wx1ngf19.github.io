@@ -1,13 +1,13 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-24';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-25';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-5';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-6';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
-import { drawStrand } from './strand.js?v=reverie-2';
-import { sampleWind, smooth } from '../world/time.js?v=reverie-24';
-import { drawDebris } from './dreams/gravity.js?v=reverie-1';
+import { drawStrand } from './strand.js?v=reverie-3';
+import { sampleWind, smooth } from '../world/time.js?v=reverie-25';
+import { drawDebris } from './dreams/gravity.js?v=reverie-2';
 
 const TAU = Math.PI * 2;
 
@@ -24,6 +24,12 @@ function skyLight(world) {
   }[dream?.kind];
   const light = (twilight || 0) * .46 + (daylight || 0) * .26 + (moonlight || 0) * .18;
   const clear = (1 - (coverage || 0) * .87) * (1 - (world.fog || 0));
+  if (world.anomaly?.kind === 'roche') {
+    const { stress, light: visibility, gaze } = world.anomaly;
+    const heat = stress * visibility;
+    return { color: blend([171, 217, 242], [255, 83, 28], heat),
+      amount: .75 * light * clear + .68 * heat + .27 * gaze[1] };
+  }
   const intensity = tint ? dream.strength * (.52 + .07 * Math.cos(seconds * .42)) : 0;
   const color = tint ? blend([255, 212, 151], tint, dream.strength)
     : blend([171, 217, 242], [255, 206, 135], clamp((twilight || 0) + (daylight || 0) * .64));
@@ -616,7 +622,10 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   glow(ctx, x, y - size * .4, size * 6.8, [[0, `rgba(231, 133, 54, ${.13 * flicker})`], [.35, 'rgba(186, 101, 37, .028)'], [1, 'rgba(186, 101, 37, 0)']]);
   ctx.restore();
 
-  drawTidalSecrets(ctx, terrain, weather, { width, height, frame, coast, motion });
+  ctx.save();
+  ctx.globalAlpha *= 1 - (world.anomaly?.ebb ?? world.anomaly?.tide ?? 0);
+  if (ctx.globalAlpha > .001) drawTidalSecrets(ctx, terrain, weather, { width, height, frame, coast, motion });
+  ctx.restore();
   shore(ctx, terrain, x, y, size, flicker, weather, time);
   drawStrand(ctx, terrain, world, motion);
   // Celestial positions remain relative to the actual visible sky after fitting.

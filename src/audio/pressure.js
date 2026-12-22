@@ -1,4 +1,4 @@
-import { smooth } from '../world/time.js?v=reverie-24';
+import { smooth } from '../world/time.js?v=reverie-25';
 
 // Three quiet partials and one band of surf. All pass through the existing
 // nature control. There are no oscillators running between encounters.
@@ -68,6 +68,18 @@ export function createPressure(context, master, noise, target) {
       level(1, 94 - 53 * crash, .027 * impact, .08, .09);
       level(2, 148 + 90 * lift, .0043 * lift * air, -.46);
       level(3, 150 + 92 * lift, .0031 * lift * air, .42);
+    } else if (kind === 'abyss') {
+      const { ebb, knock, rise, surge } = event;
+      level(0, 140 + 425 * knock + 1850 * surge, .066 * ebb + .23 * surge + .2 * knock, .2, .09);
+      level(1, 42 + 41 * knock, .034 * knock + .006 * rise, .1, .047);
+      level(2, 86 - 11 * rise + 25 * knock, .017 * knock + .008 * rise, -.26, .08);
+      level(3, 129 - 16 * rise + 33 * knock, .008 * knock + .005 * rise, .42, .09);
+    } else if (kind === 'roche') {
+      const { tide, boom, pan } = event;
+      level(0, 210 + 1190 * boom + 540 * tide, .21 * tide + .26 * boom, pan, .073);
+      level(1, 47 + 35 * boom, .032 * boom + .004 * tide, pan, .06);
+      level(2, 94 + 17 * boom, .013 * boom, pan, .085);
+      level(3, 151 - 24 * tide, .004 * tide + .006 * boom, -.4 * pan);
     } else {
       const { still, iris, near } = event;
       const beat = (.5 + .5 * Math.sin(t * 1.93)) ** 7;

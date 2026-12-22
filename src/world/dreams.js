@@ -5,7 +5,7 @@ const CYCLE = SPAN * 3;
 const durations = {
   migration: 72, ocean: 70, mirror: 64, embers: 76, whale: 62, afternoon: 48, still: 40,
   depart: 72, return: 72, shade: 64, rift: 70, snow: 86, steps: 78, turn: 94,
-  transit: 124, gravity: 82, observer: 84,
+  transit: 124, gravity: 82, observer: 84, abyss: 96, roche: 112,
 };
 const recurring = ['migration', 'ocean', 'mirror', 'embers', 'whale', 'afternoon', 'still'];
 
@@ -52,6 +52,7 @@ export function createDreamClock(dayLength, crossing, forecast) {
       // The shadow reaches the cabin in daylight, even in winter.
       if (kind === 'transit') start = midnight - 194 + seed * 6;
       if (kind === 'gravity') start = midnight - dayLength / 2 - 28 + seed * 12;
+      if (kind === 'abyss') start = midnight - dayLength / 2 - 26 + seed * 6;
       if (kind === 'departure') {
         start = crossing(night, -1) - 10;
         duration = crossing(night, 1) + 10 - start;
@@ -88,12 +89,14 @@ export function createDreamClock(dayLength, crossing, forecast) {
       }
     }
     // Only use vacancies left by the original calendar. One encounter in
-    // each 33-day cycle, in a different permutation every three cycles.
-    const group = Math.floor(cycle / 3);
-    const order = sample(group, 23117) > .5 ? 1 : 2;
-    const offset = Math.floor(sample(group, 29137) * 3);
-    const kind = ['transit', 'gravity', 'observer'][((cycle - group * 3) * order + offset) % 3];
-    const event = reserve(kind, first + SPAN, first + (kind === 'gravity' ? 21 : 32));
+    // each 33-day cycle. With five slots any step from 1 to 4 visits
+    // each encounter exactly once, including before the epoch.
+    const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche'];
+    const group = Math.floor(cycle / 5);
+    const step = 1 + Math.floor(sample(group, 23117) * 4);
+    const offset = Math.floor(sample(group, 29137) * 5);
+    const kind = encounters[((cycle - group * 5) * step + offset) % 5];
+    const event = reserve(kind, first + SPAN, first + (kind === 'gravity' || kind === 'abyss' ? 21 : 32));
     traces = { away, home, snow, voyage, event, thaw: crossing(snow.night, 1),
       sprouting: crossing(shade.night + 2, 1), autumn: (first + 27) * dayLength };
   }
@@ -104,7 +107,8 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const growth = ease((seconds - sprouting) / (dayLength * 2));
     const leaves = 1 - ease((seconds - autumn) / (dayLength * 3));
     return {
-      flotsam: event.kind === 'gravity' ? ease((seconds - event.start - 56) / 5)
+      flotsam: event.kind === 'gravity' || event.kind === 'abyss'
+        ? ease((seconds - event.start - (event.kind === 'gravity' ? 56 : 82)) / 5)
         * (1 - ease((seconds - event.start - 2 * dayLength) / (3 * dayLength))) : 0,
       ridge: 1 - ease(phase(away)) + ease(phase(home)),
       bloom: ease((seconds - home.start + 20) / 20) * leaves,

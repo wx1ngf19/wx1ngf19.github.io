@@ -1,5 +1,5 @@
-import { BANKS, LEVELS, mix } from '../world/basin.js?v=reverie-2';
-import { smooth, sampleWind } from '../world/time.js?v=reverie-24';
+import { BANKS, LEVELS, mix } from '../world/basin.js?v=reverie-3';
+import { smooth, sampleWind } from '../world/time.js?v=reverie-25';
 
 // A high tide can deposit many seeds at the same elevation. Individual
 // plants have fixed roots and different thresholds for flowering.

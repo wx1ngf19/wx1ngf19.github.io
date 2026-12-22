@@ -171,6 +171,12 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     color += vec3(0.73, 0.12, 0.032) * uOmen.z * exp(-square(x / (0.027 + depth * 0.80)))
       * (crest + fine + glitter + 0.05) * smoothstep(0.0, 0.038, depth);
   }
+  if (uOmen.x == 5.0) {
+    float x = p.x - uFocus.x * .41 + depth * (.54 * slope + .79 * chop);
+    float glow = exp(-square(x / (.084 + .65 * uFocus.z + depth * 1.4)));
+    color += vec3(1., .225, .062) * uOmen.y * glow * (.13 + .87 * uFocus.w)
+      * (.043 + .36 * fine + .62 * crest + .73 * glitter + .15 * breaker);
+  }
   return color;
 }
 `;

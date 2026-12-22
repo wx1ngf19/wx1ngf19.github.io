@@ -1,17 +1,19 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-24';
-import { atmosphereSource } from './atmosphere.js?v=reverie-27';
-import { daylightSource } from './daylight.js?v=reverie-25';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-25';
+import { atmosphereSource } from './atmosphere.js?v=reverie-28';
+import { daylightSource } from './daylight.js?v=reverie-26';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-9';
-import { ringSource } from './dreams/rings.js?v=reverie-3';
-import { cometSource } from './dreams/comet.js?v=reverie-2';
-import { echoSource } from './dreams/echoes.js?v=reverie-2';
-import { oceanSource } from './ocean.js?v=reverie-8';
-import { tideSource } from './dreams/tides.js?v=reverie-3';
-import { firmamentSource } from './dreams/firmament.js?v=reverie-2';
+import { weatherSource } from './weather.js?v=reverie-10';
+import { ringSource } from './dreams/rings.js?v=reverie-4';
+import { cometSource } from './dreams/comet.js?v=reverie-3';
+import { echoSource } from './dreams/echoes.js?v=reverie-3';
+import { oceanSource } from './ocean.js?v=reverie-9';
+import { tideSource } from './dreams/tides.js?v=reverie-4';
+import { firmamentSource } from './dreams/firmament.js?v=reverie-3';
 import { transitSource } from './dreams/transit.js?v=reverie-1';
-import { observerSource } from './dreams/observer.js?v=reverie-1';
-import { gravitySource } from './dreams/gravity.js?v=reverie-1';
+import { observerSource } from './dreams/observer.js?v=reverie-2';
+import { gravitySource } from './dreams/gravity.js?v=reverie-2';
+import { abyssSource } from './dreams/abyss.js?v=reverie-1';
+import { rocheSource } from './dreams/roche.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
@@ -149,6 +151,8 @@ ${echoSource}
 ${transitSource}
 ${observerSource}
 ${gravitySource}
+${abyssSource}
+${rocheSource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);
@@ -233,6 +237,7 @@ vec3 sky(vec2 p, float aspect) {
   color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
   if (uRings.x > 0.001) color = homeRings(color, p, aspect);
   if (uOmen.x == 2.0) color = observerSky(color, p);
+  if (uOmen.x == 5.0) color = rocheSky(color, p, aspect);
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005 || dusk > 0.005) {
@@ -264,6 +269,7 @@ vec3 sky(vec2 p, float aspect) {
   }
   vec3 cloudColor = vec3(0.0);
   if (clouds > 0.0001) cloudColor = cloudLight(cloudUV, p, body, detail, sunDistance, tint);
+  if (uOmen.x == 5.0) cloudColor += vec3(.46,.12,.045) * uOmen.y * uFocus.w * (.26 + detail);
   if (uFable.x > 0.001) {
     cloudColor += vec3(0.13, 0.025, 0.19) * uFable.x * exp(-square((p.y - 0.59) * 5.8));
   }
@@ -301,10 +307,28 @@ void main() {
     return;
   }
   vec3 color;
-  if (uv.y >= horizon) color = sky(p, aspect);
+  float tilt = uOmen.x == 4.0 && uPass < .5 ? uFocus.x : 0.0;
+  float swell = uOmen.x == 5.0 && uPass < .5 ? rocheLift(p.x, aspect) : 0.;
+  float crestY = horizon + swell;
+  if (uv.y >= crestY + tilt) {
+    p.y -= tilt;
+    color = sky(p, aspect);
+  }
   else {
     if (uPass > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-    color = ocean(p, aspect, horizon - uv.y);
+    p.y *= horizon / (crestY + tilt);
+    color = ocean(p, aspect, horizon - p.y);
+    if (swell > .001) {
+      float face = (crestY - uv.y) / swell;
+      float flow = uDream.w * uMotion;
+      float froth = noise(vec2(p.x * 140., face * 3. - flow));
+      float lip = smoothstep(.007,.071,swell) * exp(-face * 13.);
+      float wash = smoothstep(.017,.063,swell) * (1. - smoothstep(.15, 1.8, face));
+      float trail = noise(vec2(p.x * 89., sqrt(face) * 4. - flow * 1.7));
+      color = mix(color, vec3(.055,.026,.03) + vec3(.47,.096,.025) *
+        (trail * .32 + froth * .17) * exp(-face * 2.1), wash * .88);
+      color += vec3(.84,.39,.21) * lip * (.35 + froth);
+    }
   }
   color = localWeather(color, p, aspect, max(0.0, (p.y - horizon) / (1.0 - horizon)));
   if (uDream.x > 0.001 || (uDream.y > 0.001 && p.y < horizon)) {
@@ -313,6 +337,8 @@ void main() {
   if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
   if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
   if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
+  if (uOmen.x == 4.0 && uPass < 0.5) color = drawdown(color, vec2(p.x, horizon + tilt - uv.y), aspect);
+  if (uOmen.x == 5.0) color += vec3(.23,.124,.072) * uGaze.y;
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);

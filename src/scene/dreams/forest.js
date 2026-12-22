@@ -1,10 +1,10 @@
-import { sampleWind, smooth } from '../../world/time.js?v=reverie-24';
+import { sampleWind, smooth } from '../../world/time.js?v=reverie-25';
 import { shoreGeometry, shoreComposition } from '../geometry/shore.js?v=reverie-8';
 import { cabinGeometry } from '../geometry/cabin.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow } from '../lighting.js?v=reverie-24';
-import { cabinLayout } from '../camp.js?v=reverie-28';
-import { seedOrigin } from './ridge.js?v=reverie-6';
-export { drawRidge } from './ridge.js?v=reverie-6';
+import { groundLights, lightAt, projectShadow } from '../lighting.js?v=reverie-25';
+import { cabinLayout } from '../camp.js?v=reverie-29';
+import { seedOrigin } from './ridge.js?v=reverie-7';
+export { drawRidge } from './ridge.js?v=reverie-7';
 
 const TAU = Math.PI * 2;
 const root = [435, 937];

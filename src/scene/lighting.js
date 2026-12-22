@@ -20,6 +20,10 @@ export function groundLights(world, fire, flicker = 1) {
   celestial('sun', world.sun?.[0], world.sun?.[2], .20 * (world.daylight ?? 0) * solarDisc * (world.sunThrough ?? 1));
   const moonPhase = .5 - .5 * Math.cos(world.moon?.[2] ?? 0);
   celestial('moon', world.moon?.[0], world.moon?.[3], .065 * (world.night ?? 0) * moonPhase * (world.moonThrough ?? 1));
+  if (world.anomaly?.kind === 'roche') {
+    const { position, stress, light, gaze } = world.anomaly;
+    celestial('roche', position, .59, .31 * light * stress + .22 * gaze[1]);
+  }
   if ((world.fire ?? 0) > .001) lights.push({ kind: 'fire', x: fire.x, y: fire.y,
     height: fire.size * 1.35 * flicker, radius: fire.size * 7.5,
     alpha: .20 * world.fire, maxLength: fire.size * 7 });

@@ -1,7 +1,7 @@
-import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-24';
+import { smooth, SEA_LEVEL, sampleWind } from '../world/time.js?v=reverie-25';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
 import { voyageAt } from '../world/voyage.js?v=reverie-1';
-import { sampleSea } from './sea-state.js?v=reverie-3';
+import { sampleSea } from './sea-state.js?v=reverie-4';
 
 const TAU = Math.PI * 2;
 const mod = (x, n) => ((x % n) + n) % n;

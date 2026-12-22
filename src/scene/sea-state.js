@@ -1,4 +1,4 @@
-import { SEA_LEVEL, sampleWind, smooth } from '../world/time.js?v=reverie-24';
+import { SEA_LEVEL, sampleWind, smooth } from '../world/time.js?v=reverie-25';
 
 const TAU = Math.PI * 2;
 
@@ -10,6 +10,7 @@ export function seaForcing(world) {
   const t = world.seconds ?? 0;
   const offshore = world.coast?.swell ?? 0;
   const swell = .055 + .42 * offshore + ((world.gust?.[1] ?? .8) - .6) * .21
+    + .86 * (world.anomaly?.tide ?? world.anomaly?.surge ?? 0)
     + .095 * arrival + .17 * peak + .15 * clearing + .13 * (world.rain ?? 0);
   return [swell, (.98 * t + .32 * Math.sin(t * .14)) % TAU,
     (1.61 * t + .21 * Math.sin(t * .26)) % TAU, (2.73 * t) % TAU];

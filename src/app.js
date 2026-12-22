@@ -1,5 +1,5 @@
-import { createUniverse } from './scene/renderer.js?v=reverie-30';
-import { createSoundtrack } from './audio/player.js?v=reverie-28';
+import { createUniverse } from './scene/renderer.js?v=reverie-31';
+import { createSoundtrack } from './audio/player.js?v=reverie-29';
 
 const root = document.documentElement;
 const stage = document.querySelector('.universe-stage');

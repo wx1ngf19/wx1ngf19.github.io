@@ -1,7 +1,7 @@
-import { anomalyAt } from '../../world/anomalies.js?v=reverie-1';
-import { smooth } from '../../world/time.js?v=reverie-24';
-import { cabinLayout } from '../camp.js?v=reverie-28';
-import { createGaze } from './observer.js?v=reverie-1';
+import { anomalyAt } from '../../world/anomalies.js?v=reverie-2';
+import { smooth } from '../../world/time.js?v=reverie-25';
+import { cabinLayout } from '../camp.js?v=reverie-29';
+import { createGaze } from './observer.js?v=reverie-2';
 
 export function createAnomalies(root) {
   const eye = createGaze();
@@ -48,6 +48,32 @@ export function createAnomalies(root) {
         world.fog *= 1 - .9 * event.disc;
         world.rain *= 1 - event.disc;
         world.houseLight *= 1 - .97 * event.near * event.still;
+      } else if (kind === 'abyss') {
+        // Tilt down towards the sound. Share the projected lip with the
+        // sea shader, the wreck and the silhouette rising through the spray.
+        const tilt = .49 * smooth(4, 30, t) * (1 - smooth(76, 95, t)) * (.80 + .20 * motion);
+        const rx = Math.min(.43 * aspect, .87);
+        const ry = Math.min(.233, rx * .46 + .062) * (.83 + .17 * motion);
+        event.pose = [tilt, rx, ry, .085 + tilt * .48];
+        event.uniform = [4, event.ebb, event.shaft, event.knock * motion];
+        event.gaze = [event.rise, event.surge];
+        world.starLight *= 1 - strength;
+        world.rain *= 1 - strength;
+        world.wetness = Math.max(world.wetness, event.surge);
+      } else if (kind === 'roche') {
+        const { approach, stress, light, fracture, spread, flash } = event;
+        const radius = (.36 + .094 * Math.min(1.6, aspect)) * approach;
+        const angle = .21 + seed * .22;
+        const travel = -.28 * aspect * (1 - approach) + radius * spread * spread * 1.5;
+        event.pose = [travel, .65 + travel * Math.sin(angle) * .65, radius, stress];
+        event.gaze = [angle, flash * motion];
+        event.position = .5 + travel / aspect;
+        event.uniform = [5, light, fracture, spread];
+        world.starLight *= 1 - .97 * light * approach;
+        world.coverage *= 1 - light * .84;
+        world.fog *= 1 - light * .86;
+        world.rain *= 1 - light;
+        world.wetness = Math.max(world.wetness, event.tide);
       } else {
         event.lift *= .66 + .34 * motion;
         event.uniform = [3, event.lift, event.crash * (.5 + .5 * motion), event.mist];
@@ -61,6 +87,14 @@ export function createAnomalies(root) {
 // The canvas stars have to disappear over the same disc that occludes
 // the WebGL moon. Bright stars survive a little longer at the limb.
 export function stellarMask(event, x, y, w, h, prominent) {
+  if (event?.kind === 'roche' && event.spread < .42) {
+    const [cx, cy, size, stress] = event.pose;
+    const dx = ((x - w * .5) / h - cx) / size, dy = (1 - y / h - cy) / size;
+    const angle = event.gaze[0], c = Math.cos(angle), s = Math.sin(angle);
+    const stretch = 1 + stress * .39;
+    const r = Math.hypot((dx * c + dy * s) / stretch, (dy * c - dx * s) * Math.sqrt(stretch));
+    return 1 - event.light * (1 - smooth(.02, .42, event.spread)) * (1 - smooth(1, 1.13, r));
+  }
   if (event?.kind !== 'observer') return 1;
   const [cx, cy, size] = event.pose;
   const r = Math.hypot((x - w * .5) / h - cx, 1 - y / h - cy) / size;

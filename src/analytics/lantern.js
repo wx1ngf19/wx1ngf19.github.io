@@ -1,5 +1,5 @@
 import { API_ORIGIN } from './config.js?v=atlas-1';
-import { sampleWorld } from '../world/time.js?v=reverie-24';
+import { sampleWorld } from '../world/time.js?v=reverie-25';
 
 const PERIOD = 15000;
 const KEY = 'reverie:lantern';
