@@ -1,13 +1,13 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
 import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
-import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-25';
+import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-26';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-7';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-8';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
-import { drawStrand } from './strand.js?v=reverie-4';
-import { sampleWind, smooth } from '../world/time.js?v=reverie-26';
-import { drawDebris } from './dreams/gravity.js?v=reverie-3';
+import { drawStrand } from './strand.js?v=reverie-5';
+import { sampleWind, smooth } from '../world/time.js?v=reverie-27';
+import { drawDebris } from './dreams/gravity.js?v=reverie-4';
 
 const TAU = Math.PI * 2;
 
@@ -24,6 +24,11 @@ function skyLight(world) {
   }[dream?.kind];
   const light = (twilight || 0) * .46 + (daylight || 0) * .26 + (moonlight || 0) * .18;
   const clear = (1 - (coverage || 0) * .87) * (1 - (world.fog || 0));
+  if (world.anomaly?.kind === 'perihelion') {
+    const { light: visible, flare, size } = world.anomaly;
+    return { color: blend([255, 107, 26], [255, 235, 168], flare),
+      amount: clear * light * (1 - visible) + visible * size * (.83 + .31 * flare) };
+  }
   if (world.anomaly?.kind === 'roche') {
     const { stress, light: visibility, gaze } = world.anomaly;
     const heat = stress * visibility;
@@ -639,5 +644,24 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   if (weather.dream?.kind === 'afternoon') drawAfternoonFlight(ctx, layout, weather.dream);
   fire(ctx, x, y, size, time, flicker, { ...weather, wind: windHere(weather, x) });
   if (world.memory?.flotsam || world.anomaly?.kind === 'gravity') drawDebris(ctx, terrain, world, motion);
+  ctx.restore();
+}
+
+// A compact side view of the same headland, for receding copies. Use the
+// original timber frame, roof, stones and trees at each level of the fold.
+export function drawCape(ctx) {
+  const scene = conditions({ daylight: .033, fog: .06, night: 1, houseLight: 1,
+    wind: .29, fire: 1, rain: 0, seconds: 0, twilight: .34, coverage: .23 });
+  ctx.save();
+  ctx.translate(560, 495);
+  const ground = [[-560,4],[-480,-27],[-428,-47],[-322,-78],[-215,-94],
+    [-104,-90],[-40,-77],[114,-73],[224,-74],[319,-56],[411,-30],[522,4]];
+  polygon(ctx, ground, '#081215');
+  for (const tree of shoreComposition.trees) {
+    const x = tree.x * 1.38 - 358;
+    pine(ctx, x, -43 - 19 * Math.cos(x*.007), tree.height, tree.phase, 0, scene, tree.distant);
+  }
+  cabin(ctx, { ...cabinComposition, x: 38, y: -62 }, scene, 0);
+  fire(ctx, 243, -59, 32, 0, 1, scene);
   ctx.restore();
 }

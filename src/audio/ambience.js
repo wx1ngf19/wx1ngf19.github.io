@@ -1,11 +1,11 @@
-import { basin } from '../world/basin.js?v=reverie-4';
-import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-26';
-import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-4';
-import { sampleSea } from '../scene/sea-state.js?v=reverie-5';
-import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-7';
+import { basin } from '../world/basin.js?v=reverie-5';
+import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-27';
+import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-5';
+import { sampleSea } from '../scene/sea-state.js?v=reverie-6';
+import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-8';
 import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
-import { anomalyAt } from '../world/anomalies.js?v=reverie-3';
-import { createPressure } from './pressure.js?v=reverie-3';
+import { anomalyAt, applyLocalWeather } from '../world/anomalies.js?v=reverie-4';
+import { createPressure } from './pressure.js?v=reverie-4';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -208,9 +208,10 @@ export function createAmbience(button) {
     world.coast = basin.at(world.seconds);
     const seconds = world.seconds;
     const event = anomalyAt(world.dream);
+    applyLocalWeather(world, event);
     pressure.update(event);
     target(surroundings.gain, 1 - (event?.hush ?? 0), .43);
-    const silence = world.dream?.silence ?? 0;
+    const silence = event?.silence ?? world.dream?.silence ?? 0;
     target(master.gain, .32 * (1 - silence), silence > 0 ? .23 : 1.1);
     // Listen from the same clearing as the trees and fire, while the distant
     // surf follows the wind front further out to sea. No independent gust LFO.

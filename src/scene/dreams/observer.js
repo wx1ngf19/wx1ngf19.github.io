@@ -1,4 +1,4 @@
-import { smooth } from '../../world/time.js?v=reverie-26';
+import { smooth } from '../../world/time.js?v=reverie-27';
 
 // Pointer samples exist only in this tab and only during the observation.
 // A short delay followed by a damped response makes even a tap legible.

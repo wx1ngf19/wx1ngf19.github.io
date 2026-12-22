@@ -1,6 +1,6 @@
-import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-26';
+import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
-import { cabinLayout } from '../camp.js?v=reverie-30';
+import { cabinLayout } from '../camp.js?v=reverie-31';
 import { cabinGeometry as house } from '../geometry/cabin.js?v=reverie-8';
 
 const TAU = Math.PI * 2;

@@ -1,23 +1,27 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-26';
-import { atmosphereSource } from './atmosphere.js?v=reverie-29';
-import { daylightSource } from './daylight.js?v=reverie-27';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-27';
+import { atmosphereSource } from './atmosphere.js?v=reverie-30';
+import { daylightSource } from './daylight.js?v=reverie-28';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-11';
-import { ringSource } from './dreams/rings.js?v=reverie-5';
-import { cometSource } from './dreams/comet.js?v=reverie-4';
-import { echoSource } from './dreams/echoes.js?v=reverie-4';
-import { oceanSource } from './ocean.js?v=reverie-10';
-import { tideSource } from './dreams/tides.js?v=reverie-5';
-import { firmamentSource } from './dreams/firmament.js?v=reverie-4';
+import { weatherSource } from './weather.js?v=reverie-12';
+import { ringSource } from './dreams/rings.js?v=reverie-6';
+import { cometSource } from './dreams/comet.js?v=reverie-5';
+import { echoSource } from './dreams/echoes.js?v=reverie-5';
+import { oceanSource } from './ocean.js?v=reverie-11';
+import { tideSource } from './dreams/tides.js?v=reverie-6';
+import { firmamentSource } from './dreams/firmament.js?v=reverie-5';
 import { transitSource } from './dreams/transit.js?v=reverie-1';
-import { observerSource } from './dreams/observer.js?v=reverie-3';
-import { gravitySource } from './dreams/gravity.js?v=reverie-3';
-import { abyssSource } from './dreams/abyss.js?v=reverie-2';
-import { rocheSource } from './dreams/roche.js?v=reverie-2';
+import { observerSource } from './dreams/observer.js?v=reverie-4';
+import { gravitySource } from './dreams/gravity.js?v=reverie-4';
+import { abyssSource } from './dreams/abyss.js?v=reverie-3';
+import { rocheSource } from './dreams/roche.js?v=reverie-3';
 import { anchorSource } from './dreams/anchor.js?v=reverie-1';
-import { pelagosSource } from './dreams/pelagos.js?v=reverie-1';
-import { bellSource } from './dreams/bell.js?v=reverie-1';
-import { aftermathSource } from './dreams/aftermath.js?v=reverie-1';
+import { pelagosSource } from './dreams/pelagos.js?v=reverie-2';
+import { bellSource } from './dreams/bell.js?v=reverie-2';
+import { aftermathSource } from './dreams/aftermath.js?v=reverie-2';
+import { lastLightSource } from './dreams/lastlight.js?v=reverie-1';
+import { harvestSource } from './dreams/harvest.js?v=reverie-1';
+import { perihelionSource } from './dreams/perihelion.js?v=reverie-1';
+import { recursionSource } from './dreams/recursion.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
@@ -160,6 +164,10 @@ ${rocheSource}
 ${anchorSource}
 ${pelagosSource}
 ${bellSource}
+${lastLightSource}
+${harvestSource}
+${perihelionSource}
+${recursionSource}
 ${aftermathSource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
@@ -200,7 +208,12 @@ vec3 sky(vec2 p, float aspect) {
   float stellarVisibility = night * (1.0 - smoothstep(0.65, 0.90, uWeather.x)) * (1.0 - smoothstep(0.42, 0.68, uWeather.y)) * (1.0 - uMoonlight * 0.82);
   if (stellarVisibility > 0.001) {
     color *= 1.0 - wonderOccultation(p, aspect) * stellarVisibility;
-    color += deepSkyWonder(p, aspect) * stellarVisibility * (1.0 - uDream.z);
+    vec3 galaxy = deepSkyWonder(p, aspect);
+    if (uScar.w > .001) {
+      float lost = hexRadius((p-uScar.xy)/uScar.z);
+      galaxy *= 1.-.48*uScar.w*(1.-smoothstep(.54,1.37,lost));
+    }
+    color += galaxy * stellarVisibility * (1.0 - uDream.z);
   }
 
   if (uTrace.y > 0.001) color += uTrace.y * rememberedStorm(p, aspect);
@@ -231,6 +244,11 @@ vec3 sky(vec2 p, float aspect) {
   float solarEdge = max(0.00030, 0.55 / uResolution.y);
   float solarDisk = (1.0 - smoothstep(sunRadius - solarEdge, sunRadius + solarEdge, discDistance)) * sunVisible;
   color = mix(color, tint * 1.1, solarDisk * (1.0 - eclipseDiskMask(p, aspect)));
+  float seal = uOmen.x == 10. ? uGaze.x : (uAfter.x == 10. ? uAfter.y : 0.);
+  if (seal > .001 && solarDisk > .0) {
+    float spot = hexRadius((p-sun)/sunRadius - vec2(.24,.13));
+    color *= 1.-solarDisk*seal*(1.-smoothstep(.34,.49,spot));
+  }
   color += greenFlash(p, aspect);
 
   vec2 moon = vec2((uMoon.x - 0.5) * aspect, uMoon.y);
@@ -247,6 +265,7 @@ vec3 sky(vec2 p, float aspect) {
   if (uRings.x > 0.001) color = homeRings(color, p, aspect);
   if (uOmen.x == 2.0) color = observerSky(color, p);
   if (uOmen.x == 5.0) color = rocheSky(color, p, aspect);
+  if (uOmen.x == 10. && uDream.w < 110.) color = harvestSky(color, p, aspect);
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005 || dusk > 0.005) {
@@ -294,6 +313,8 @@ vec3 sky(vec2 p, float aspect) {
   // own colour instead of mixing the background sun through its surface.
   color = remoteRain(color, p, aspect);
   if (uPhenomena.w > 0.001) color += primaryRainbow(p, aspect) * (1.0 - clouds * 0.5);
+  if (uOmen.x == 12.) color = stellarDawn(color,p);
+  if (uOmen.x == 11.) color = repeatedSky(color,p,aspect);
   float land = headlandMask(p);
   vec3 mountain = mix(vec3(0.012, 0.027, 0.039), vec3(0.30, 0.45, 0.47), day);
   mountain += vec3(0.012, 0.019, 0.024) * uMoonlight;
@@ -302,6 +323,7 @@ vec3 sky(vec2 p, float aspect) {
   mountain = mix(mountain, aerial, 0.22 + uWeather.y * 0.30);
   if (uOmen.x == 6.) mountain *= 1.-.56*uOmen.y;
   if (uOmen.x == 7.) mountain *= 1.-vec3(.95,.84,.76)*uOmen.y;
+  if (uOmen.x == 12.) mountain = mix(mountain,vec3(.143,.021,.018),uOmen.y);
   color = mix(color, mountain, land);
   float mist = 1.0 - exp(-uWeather.y * 5.0 * exp(-h * 8.0) * (0.75 + detail * 0.25));
   vec3 mistColor = mix(vec3(0.075, 0.105, 0.13), vec3(0.64, 0.72, 0.73), day);
@@ -352,6 +374,9 @@ void main() {
   if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
   if (uOmen.x == 4.0 && uPass < 0.5) color = drawdown(color, vec2(p.x, horizon + tilt - uv.y), aspect);
   if (uOmen.x == 5.0) color += vec3(.23,.124,.072) * uGaze.y;
+  if (uOmen.x == 9.) color = lastLight(color,p,aspect);
+  if (uOmen.x == 11.) color *= 1.-uOmen.w;
+  if (uOmen.x == 12. && uOmen.w>.001) color = steamVeil(color,p);
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);

@@ -24,6 +24,10 @@ export function groundLights(world, fire, flicker = 1) {
     const { position, stress, light, gaze } = world.anomaly;
     celestial('roche', position, .59, .31 * light * stress + .22 * gaze[1]);
   }
+  if (world.anomaly?.kind === 'perihelion') {
+    const { position, pose, size, light } = world.anomaly;
+    celestial('stellar', position, Math.max(0, pose[1] - .17), .37 * light * size);
+  }
   if ((world.fire ?? 0) > .001) lights.push({ kind: 'fire', x: fire.x, y: fire.y,
     height: fire.size * 1.35 * flicker, radius: fire.size * 7.5,
     alpha: .20 * world.fire, maxLength: fire.size * 7 });

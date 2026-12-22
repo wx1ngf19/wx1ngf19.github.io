@@ -1,4 +1,4 @@
-import { DAY_SECONDS, SEA_LEVEL, projectSun, smooth } from '../../world/time.js?v=reverie-26';
+import { DAY_SECONDS, SEA_LEVEL, projectSun, smooth } from '../../world/time.js?v=reverie-27';
 
 // The Forked Feather returns every nine of this coast's 27-day years.
 // Its two plumes and the radiant of its old stream share one ephemeris.

@@ -1,4 +1,4 @@
-import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-26';
+import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-27';
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 
 const TAU = Math.PI * 2;

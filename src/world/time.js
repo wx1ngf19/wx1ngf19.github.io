@@ -5,7 +5,7 @@ import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
 import { rainbowConditions } from './optics.js?v=reverie-2';
-import { createDreamClock } from './dreams.js?v=reverie-5';
+import { createDreamClock } from './dreams.js?v=reverie-6';
 
 export const WORLD_EPOCH = Date.UTC(2026, 10, 26);
 export const DAY_SECONDS = 5 * 60 + 20;

@@ -179,6 +179,13 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   }
   if (uOmen.x == 6.) color = chainSea(color,p,depth,crest,chop,lace);
   if (uOmen.x == 8.) color = bellWater(color,p,depth,crest,fleck);
+  if (uOmen.x == 12.) color = boilingSea(color,p,depth,chop,crest,fine,glitter);
+  if (uOmen.x == 11.) color += vec3(.29,.53,.82)*uOmen.z*(.14+.56*crest+.22*fleck);
+  if (uOmen.x == 10.) {
+    float beam = exp(-square((p.x-uFocus.x+chop*depth*.39)/(.031+.46*depth)));
+    color += vec3(1.,.44,.09) * uOmen.z*(1.-uFocus.w)*beam*(.13+.46*fleck+glitter);
+    color += vec3(.21,.74,.94) * uOmen.w*(.023+.127*crest+.047*fleck);
+  }
   if (uAfter.y > .001) color = lingeringSea(color,p,aspect,depth,chop,crest,fleck);
   if (uOmen.x == 7.) {
     float path = exp(-square((p.x-uFocus.w+depth*chop*.52)/(.034+depth*.53)));

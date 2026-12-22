@@ -1,4 +1,5 @@
-import { smooth } from '../world/time.js?v=reverie-26';
+import { smooth } from '../world/time.js?v=reverie-27';
+import { echoInterval, strikeTime, thunderDelay } from '../world/anomalies.js?v=reverie-4';
 
 // Three quiet partials and one band of surf. All pass through the existing
 // nature control. There are no oscillators running between encounters.
@@ -51,7 +52,39 @@ export function createPressure(context, master, noise, target) {
       target(voice.gain, gain * strength, delay);
       if (voice.pan) target(voice.pan, Math.max(-1, Math.min(1, pan)), delay);
     }
-    if (kind === 'anchor') {
+    if (kind === 'lastlight') {
+      const { front, dark, first } = event;
+      const glow = (1 - dark) * (1 - front);
+      level(0, 93, glow * .045);
+      level(1, 61 - 22 * front, .013 * glow, .78 - front * 1.56);
+      level(2, 261.63, .005 * first, -.19, .59);
+      level(3, 392.44, .003 * first, .19, .83);
+    } else if (kind === 'harvest') {
+      const { lattice, fleet, close, aperture } = event;
+      const ratchet = (.5 + .5 * Math.cos(t * 2.3)) ** 4;
+      level(0, 147 + 418 * ratchet, .19 * fleet, .4 - .8 * close);
+      level(1, 47 + 7 * aperture, .018 * fleet + .01 * lattice);
+      level(2, 117 + 58 * close, .012 * aperture, -.47);
+      level(3, 176 - 58 * close, .008 * lattice, .47);
+    } else if (kind === 'recursion') {
+      let echo = 0, side = 0;
+      for (let i = 0; i < 9; i++) {
+        const delay = t - (strikeTime + thunderDelay - echoInterval * i);
+        const gain = delay > 0 ? smooth(0, .13, delay) * Math.exp(-delay * .92 - i * .15) : 0;
+        echo += gain;
+        side += (i % 2 ? 1 : -1) * gain;
+      }
+      level(0, 164 + 627 * echo, .27 * echo, side, .084);
+      level(1, 44 + 29 * echo, .024 * echo, side, .08);
+      level(2, 88, .008 * event.fold, -.41);
+      level(3, 88.81, .008 * event.fold, .41);
+    } else if (kind === 'perihelion') {
+      const { heat, steam, flare } = event;
+      level(0, 310 + 1540 * steam, .057 * heat + .126 * steam, -.17);
+      level(1, 66 - heat * 23, .022 * heat, -.2);
+      level(2, 132 - heat * 46.5, .014 * heat, .2);
+      level(3, 164 - flare * 31, .006 * flare);
+    } else if (kind === 'anchor') {
       const { strain, pull, clang, shock } = event;
       const pitch = 47 + 9 * strain + .95 * Math.sin(t * 2.5);
       level(0, 189 + 1100 * strain + 1420 * clang, .17 * pull + .23 * clang, .18, .086);

@@ -1,5 +1,5 @@
-import { smooth, SEA_LEVEL } from '../../world/time.js?v=reverie-26';
-import { entries } from '../../world/anomalies.js?v=reverie-3';
+import { smooth, SEA_LEVEL } from '../../world/time.js?v=reverie-27';
+import { entries } from '../../world/anomalies.js?v=reverie-4';
 
 // Project the surface back through the tidal stretch before sampling the
 // crust. Each piece keeps its own geology when the plates pull apart.

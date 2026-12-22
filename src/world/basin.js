@@ -1,5 +1,5 @@
-import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-26';
-import { anomalyAt } from './anomalies.js?v=reverie-3';
+import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-27';
+import { anomalyAt, localRain } from './anomalies.js?v=reverie-4';
 
 // One fixed transect from the clearing to the point. Three soil levels retain
 // different high-water marks. No simulation step depends on a browser frame.
@@ -37,18 +37,20 @@ function forcing(w) {
   // current through the same sand and seed transport as ordinary weather.
   const scour = wake?.kind === 'anchor' || wake?.kind === 'abyss' ? wake.fade : 0;
   const runup = event?.tide ?? event?.surge ?? event?.mist ?? 0;
-  const shade = event?.deep ?? event?.shadow ?? 0;
+  const shade = event?.deep ?? event?.shadow ?? (wake?.kind === 'harvest' ? .14 * wake.fade : 0);
   const light = w.daylight * (1 - .84 * shade);
+  const scorch = event?.heat ?? (wake?.kind === 'perihelion' ? .58 * wake.fade : 0);
   const deep = .5 + .29 * Math.sin(TAU * day / (19 * Math.SQRT2))
     + .21 * Math.cos(TAU * day / (7 * Math.sqrt(3)));
   const pressure = clamp(.42 * w.coverage + .23 * w.wind + .35 * w.weatherStory.peak);
   const transport = .48 * Math.sin(w.gust[0] * 3) + .63 * (deep - .5) + .32 * (w.tide - .5)
     + .31 * runup - .28 * scour;
-  const heat = clamp(.39 * w.warmth + .34 * deep + .27 * light * (1 - .5 * w.coverage));
+  const heat = clamp(.39 * w.warmth + .34 * deep + .27 * light * (1 - .5 * w.coverage) + .62 * scorch);
   const gale = smooth(.43, .88, pressure) * (.54 + .46 * w.wind);
-  const seed = w.memory.bloom * islandGrowth(w).bloom * (.16 + .84 * w.wind) * (1 - .7 * w.rain);
-  return { heat, transport, gale, seed, ridge: w.memory.ridge, tide: w.tide, rain: w.rain,
-    gust: w.wind, light, moisture: w.humidity, deep, swell: .53 * runup + .16 * scour };
+  const rain = localRain(event, w.rain, INTERVAL);
+  const seed = w.memory.bloom * islandGrowth(w).bloom * (.16 + .84 * w.wind) * (1 - .7 * rain);
+  return { heat, transport, gale, seed, ridge: w.memory.ridge, tide: w.tide, rain,
+    gust: w.wind, light, moisture: w.humidity * (1 - .76 * scorch), deep, swell: .53 * runup + .16 * scour };
 }
 
 function remember(map, key, capacity, value) {

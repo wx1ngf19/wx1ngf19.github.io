@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../../world/time.js?v=reverie-26';
+import { SEA_LEVEL } from '../../world/time.js?v=reverie-27';
 
 // Fractions of the viewport relative to bottom centre, shared with the
 // foreground star mask so even the dark limb eclipses the stars behind it.

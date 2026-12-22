@@ -1,7 +1,8 @@
 // Residual wakes use the original bearing, seed and age, including on a
 // first visit after the encounter. Glass bubbles and stranded timbers
 // live on the foreground canvas, the other traces in the reflected sky.
-const marks = { transit: 1, observer: 2, abyss: 4, roche: 5, anchor: 6, bell: 8 };
+const marks = { transit: 1, observer: 2, abyss: 4, roche: 5, anchor: 6, bell: 8,
+  lastlight: 9, harvest: 10, perihelion: 12 };
 const quiet = [0, 0, 0, 0];
 
 export function wakeState(world) {
@@ -18,8 +19,19 @@ uniform vec4 uAfter;
 
 vec3 lingeringSky(vec2 p, float aspect, float night) {
   float seed = uAfter.z, age = uAfter.w;
+  if (uAfter.x == 12.) {
+    float h = max(0.,p.y-.205);
+    float wind = age * .012;
+    float streak = fbm(vec2(p.x*3.+wind,h*23.+seed*17.));
+    float dust = exp(-h*6.) * smoothstep(.16,.87,streak) * (.12+.85*uWorld.z+.33*uWorld.x);
+    return vec3(.87,.172,.046)*dust*uAfter.y;
+  }
   float air = uAfter.y * (night + uWorld.z*.23);
   if (air < .001) return vec3(0.);
+  if (uAfter.x == 9.) {
+    vec2 point = vec2((seed-.5)*.31*min(1.,aspect),.61);
+    return air * newborn(p-point,.12) * (.8+.16*cos(age*.48));
+  }
   if (uAfter.x == 5.) {
     // Sheared grains from the fractured moon. Gaps open between the
     // filaments while the fastest pieces pull ahead of the dust.

@@ -1,7 +1,8 @@
-import { anomalyAt } from '../../world/anomalies.js?v=reverie-3';
-import { smooth } from '../../world/time.js?v=reverie-26';
-import { cabinLayout } from '../camp.js?v=reverie-30';
-import { createGaze } from './observer.js?v=reverie-3';
+import { anomalyAt, applyLocalWeather } from '../../world/anomalies.js?v=reverie-4';
+import { smooth, projectSun } from '../../world/time.js?v=reverie-27';
+import { cabinLayout } from '../camp.js?v=reverie-31';
+import { createGaze } from './observer.js?v=reverie-4';
+import { recursionPose } from './recursion.js?v=reverie-1';
 
 export function createAnomalies(root) {
   const eye = createGaze();
@@ -16,21 +17,63 @@ export function createAnomalies(root) {
     },
     prepare(world, width, height, motion) {
       const event = anomalyAt(world.dream);
+      const aspect = width / height;
+      const yaw = world.galaxyAngle * motion + world.cosmos[0];
+      world.scar = [.153 * Math.cos(1 + yaw) * Math.min(1, aspect), .46 + .158 * Math.sin(1 + yaw),
+        Math.min(.038, .053 * aspect), world.memory.scar];
       if (current?.kind === 'observer' && current.start !== world.dream?.start) eye.reset();
       current = event;
       pauseOrb((event?.kind === 'observer' && event.still > .81) || event?.hold > .98);
       if (!event) return;
       const { kind, t, strength, seed } = event;
-      const aspect = width / height;
       event.start = world.dream.start;
       world.anomaly = event;
-      world.wind = Math.min(1, world.wind * event.wind);
-      world.gust[3] *= event.wind;
+      applyLocalWeather(world, event);
       world.lightning *= 1 - strength;
       world.rainbow *= 1 - strength;
       world.aurora *= 1 - strength;
       world.wonder[1] *= 1 - strength;
-      if (kind === 'anchor') {
+      if (event.rain !== undefined) {
+        world.fog *= 1 - strength;
+        world.climate[0] *= 1 - strength;
+        world.climate[3] *= 1 - strength;
+        world.moonlight *= 1 - strength;
+      }
+      if (kind === 'lastlight') {
+        const x = (seed - .5) * .31 * Math.min(1, aspect);
+        event.uniform = [9, event.front, event.returnLight, event.first];
+        event.pose = [x, .61, strength, event.dark];
+        world.houseLight *= 1 - event.dark;
+        world.starLight *= 1 - event.dark;
+      } else if (kind === 'harvest') {
+        const scale = Math.min(.33, .381 * aspect);
+        event.pose = [world.scar[0], world.scar[1], scale, event.close];
+        event.uniform = [10, event.lattice, event.aperture, event.fleet];
+        event.gaze = [event.seal, strength];
+        world.starLight *= 1 - Math.max(.91 * event.lattice, event.fleet);
+      } else if (kind === 'recursion') {
+        event.uniform = [11, event.fold, event.flash * motion, event.dark];
+        event.pose = recursionPose(event, aspect, motion);
+        world.starLight *= 1 - event.fold;
+        world.lightning += event.flash * motion * .65;
+        world.wetness = Math.max(world.wetness, event.rain);
+        world.houseLight *= 1 - event.dark;
+      } else if (kind === 'perihelion') {
+        const sun = projectSun(world, aspect);
+        const x = (sun[0] - .5) * aspect;
+        const rise = smooth(14, 65, t);
+        const emerge = .065 + .44 * rise;
+        const angle = (.19 - .24 * rise + .057 * (seed - .5)) * Math.min(1, aspect);
+        const radius = .00584 + (.239 + .205 * Math.min(aspect, 1.55)) * event.size;
+        event.pose = [x + (angle - x) * event.light, sun[1] + (emerge - sun[1]) * event.light, radius, seed];
+        event.position = .5 + event.pose[0] / aspect;
+        event.uniform = [12, event.light, event.heat, event.steam];
+        event.gaze = [event.flare, motion];
+        world.starLight *= 1 - event.light;
+        world.houseLight *= 1 - event.size;
+        world.wetness *= 1 - event.heat;
+        world.daylight += (1 - world.daylight) * event.size;
+      } else if (kind === 'anchor') {
         const size = Math.min(1, .48 + .47 * aspect);
         const lean = (.16 + .15 * seed) * Math.min(1, aspect);
         const x = (.09 + .07 * seed) * Math.min(1, aspect) ** 2 + .009 * Math.sin(t * .22) * motion;
@@ -126,6 +169,11 @@ export function createAnomalies(root) {
 // The canvas stars have to disappear over the same disc that occludes
 // the WebGL moon. Bright stars survive a little longer at the limb.
 export function stellarMask(event, x, y, w, h, prominent) {
+  if (event?.kind === 'lastlight') {
+    const u = x / w, v = 1 - y / h;
+    const d = .64 * u + .36 * v + .043 * Math.sin(6 * u + v * 3) - 1.12 + event.front * 1.33;
+    return (1 - smooth(-.09, -.014, d)) + smooth(.43, .87, event.returnLight);
+  }
   if (event?.kind === 'roche' && event.spread < .42) {
     const [cx, cy, size, stress] = event.pose;
     const dx = ((x - w * .5) / h - cx) / size, dy = (1 - y / h - cy) / size;

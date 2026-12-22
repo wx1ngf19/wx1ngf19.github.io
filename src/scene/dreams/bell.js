@@ -1,4 +1,4 @@
-import { smooth } from '../../world/time.js?v=reverie-26';
+import { smooth } from '../../world/time.js?v=reverie-27';
 
 // Concentric packets on a receding plane. Each strike sends a fresh
 // compression ahead of two weaker troughs. The last front stops in flight.

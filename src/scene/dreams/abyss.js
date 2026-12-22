@@ -1,4 +1,4 @@
-import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-26';
+import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-27';
 
 // p.y measures projected distance *below* the moving horizon. The foamy
 // shoreline crosses the shallows first on the way out, last on the way in.

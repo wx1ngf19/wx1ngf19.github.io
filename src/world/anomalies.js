@@ -1,4 +1,42 @@
-import { smooth } from './time.js?v=reverie-26';
+import { smooth } from './time.js?v=reverie-27';
+
+export const echoInterval = 2.36;
+export const strikeTime = 49.6;
+export const thunderDelay = 1.9;
+
+function shower(t) {
+  return .52 * smooth(44, 51, t) * (1 - smooth(54, 66, t));
+}
+
+// The roof and listener hear individual drops. Integrate the short shower
+// for the soil so it cannot fall entirely between two slow coastal samples.
+export function localRain(event, rain, interval = 0) {
+  if (event?.rain === undefined) return rain;
+  let amount = event.rain;
+  if (interval && event.kind === 'recursion') {
+    const steps = Math.ceil(interval / 2);
+    amount = 0;
+    for (let i = 0; i < steps; i++) {
+      amount += shower(event.t + ((i + .5) / steps - .5) * interval) / steps;
+    }
+  }
+  return rain * (1 - event.strength) + amount * event.strength;
+}
+
+// Render and audio each sample their own copy of the world clock.
+export function applyLocalWeather(world, event) {
+  if (!event) return;
+  world.wind = Math.min(1, world.wind * event.wind);
+  world.gust[3] *= event.wind;
+  if (event.rain === undefined) return;
+  world.coverage *= 1 - .94 * event.strength;
+  world.rain = localRain(event, world.rain);
+  if (event.kind === 'lastlight') {
+    world.fire = (world.fire + (1 - world.fire) * event.strength) * (1 - event.coal);
+  }
+  if (event.kind === 'recursion') world.fire *= 1 - event.dark;
+  if (event.kind === 'perihelion') world.fire *= 1 - event.size;
+}
 
 // The meteor train is silent in orbit. Each atmospheric entry has a light
 // cue, then a pressure wave that takes longer to reach shore for distant ones.
@@ -16,6 +54,44 @@ export function anomalyAt(dream) {
   if (!dream) return null;
   const { kind, age: t, strength, seed } = dream;
   const span = (a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t));
+  if (kind === 'lastlight') {
+    const dark = span(30, 49, 84, 103);
+    const coal = span(57, 63, 84, 92);
+    const first = span(66, 70, 87, 108);
+    const returnLight = smooth(69, 103, t);
+    return { kind, t, strength, seed, dark, coal, first, returnLight, rain: 0,
+      front: smooth(5, 49, t), wind: 1 - .99 * dark, hush: span(14, 48, 79, 103),
+      silence: span(56, 62, 68, 79) };
+  }
+  if (kind === 'harvest') {
+    const lattice = span(4, 29, 66, 98);
+    const aperture = span(13, 34, 55, 80);
+    const fleet = span(47, 70, 86, 109);
+    const close = smooth(37, 55, t);
+    return { kind, t, strength, seed, lattice, aperture, fleet, close, rain: 0,
+      seal: smooth(88, 109, t), wind: 1 - .78 * lattice,
+      hush: .87 * span(7, 26, 88, 113) };
+  }
+  if (kind === 'recursion') {
+    const fold = span(3, 25, 79, 96);
+    const dark = span(73, 81, 84, 94);
+    const echo = span(84, 92, 101, 108);
+    const flash = Math.exp(-Math.abs(t - strikeTime) * 3.4);
+    return { kind, t, strength, seed, fold, dark, echo, flash, rain: shower(t),
+      wind: 1 + .65 * fold - 1.46 * dark, hush: .4 * fold + .58 * dark,
+      silence: .94 * dark };
+  }
+  if (kind === 'perihelion') {
+    // Irradiance follows the apparent solid angle. The wet coast responds
+    // later and continues to steam as the disc recedes.
+    const light = span(3, 24, 85, 103);
+    const size = span(14, 67, 71, 102);
+    const heat = size * size;
+    const steam = span(42, 72, 80, 103);
+    const flare = span(56, 65, 66, 78);
+    return { kind, t, strength, seed, light, size, heat, steam, flare, rain: 0,
+      wind: 1 + 1.25 * heat, hush: .71 * light };
+  }
   if (kind === 'anchor') {
     // The windlass slows at the end of each pitch. The next load reaches
     // the shore in water, then the delayed groan rolls over the trees.

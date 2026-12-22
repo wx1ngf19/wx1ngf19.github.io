@@ -7,8 +7,10 @@ const durations = {
   depart: 72, return: 72, shade: 64, rift: 70, snow: 86, steps: 78, turn: 94,
   transit: 124, gravity: 82, observer: 84, abyss: 96, roche: 112,
   anchor: 106, pelagos: 116, bell: 104,
+  lastlight: 108, harvest: 152, recursion: 108, perihelion: 103,
 };
-const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche', 'anchor', 'pelagos', 'bell'];
+const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche', 'anchor', 'pelagos', 'bell',
+  'lastlight', 'harvest', 'recursion', 'perihelion'];
 const recurring = ['migration', 'ocean', 'mirror', 'embers', 'whale', 'afternoon', 'still'];
 
 function sample(index, salt) {
@@ -21,6 +23,16 @@ function ease(t) {
   const x = Math.max(0, Math.min(1, t));
   return x * x * (3 - 2 * x);
 }
+
+// Every stride is coprime to twelve. An even entry and odd exit also
+// prevent two successive chapters from choosing the same encounter.
+function encounterAt(cycle) {
+  const group = Math.floor(cycle / encounters.length);
+  const step = [1, 5, 7, 11][Math.floor(sample(group, 23117) * 4)];
+  const offset = 2 * Math.floor(sample(group, 29137) * 6);
+  return encounters[((cycle - group * encounters.length) * step + offset) % encounters.length];
+}
+const firstHarvest = encounters.findIndex((_, i) => encounterAt(i) === 'harvest');
 
 // Slow the entire landscape to rest, hold it for ten seconds, then rejoin
 // the common clock with matching speed well before sunrise.
@@ -43,13 +55,15 @@ function bellTime(t) {
 
 // Reconstruct the wake even when nobody was here to see its origin.
 // Days of persistence depend on what is left behind.
-const lifetimes = { anchor: 5, pelagos: 4, bell: 3, roche: 7, observer: 3, transit: 2, gravity: 5, abyss: 5 };
+const lifetimes = { anchor: 5, pelagos: 4, bell: 3, roche: 7, observer: 3, transit: 2, gravity: 5, abyss: 5,
+  lastlight: 5, harvest: 6, recursion: 4, perihelion: 6 };
 function aftermath(event, seconds, dayLength) {
   const { start, duration, kind, seed } = event;
   const age = seconds - start - duration;
   const lifetime = lifetimes[kind] * dayLength;
   if (age <= -12 || age >= lifetime) return null;
-  const fade = ease((age + 12) / 20) * (1 - ease((age / lifetime - .2) / .8));
+  const enter = kind === 'harvest' ? 1 : ease((age + 12) / 20);
+  const fade = enter * (1 - ease((age / lifetime - .2) / .8));
   return { kind, seed, age, fade };
 }
 
@@ -79,6 +93,9 @@ export function createDreamClock(dayLength, crossing, forecast) {
       if (kind === 'abyss') start = midnight - dayLength / 2 - 26 + seed * 6;
       if (kind === 'anchor') start = midnight - 193 + seed * 5;
       if (kind === 'pelagos') start = midnight - 153 + seed * 8;
+      if (kind === 'harvest') start = midnight - 39 + seed * 4;
+      if (kind === 'recursion') start = crossing(night, -1) - 15;
+      if (kind === 'perihelion') start = midnight + 16 + seed * 2;
       if (kind === 'departure') {
         start = crossing(night, -1) - 10;
         duration = crossing(night, 1) + 10 - start;
@@ -115,11 +132,8 @@ export function createDreamClock(dayLength, crossing, forecast) {
       }
     }
     // Only use vacancies left by the original calendar. One encounter in
-    // each 33-day cycle. An odd stride visits all eight slots exactly once.
-    const group = Math.floor(cycle / encounters.length);
-    const step = 1 + 2 * Math.floor(sample(group, 23117) * 4);
-    const offset = Math.floor(sample(group, 29137) * encounters.length);
-    const kind = encounters[((cycle - group * encounters.length) * step + offset) % encounters.length];
+    // each 33-day cycle, with no new slots as the catalogue grows.
+    const kind = encounterAt(cycle);
     const event = reserve(kind, first + SPAN, first + (kind === 'gravity' || kind === 'abyss' ? 21 : 32));
     traces = { away, home, snow, voyage, event, thaw: crossing(snow.night, 1),
       sprouting: crossing(shade.night + 2, 1), autumn: (first + 27) * dayLength };
@@ -133,6 +147,10 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const leaves = 1 - ease((seconds - autumn) / (dayLength * 3));
     return {
       wake: aftermath(event, seconds, dayLength),
+      // One permanent notch in the moving star field, never a growing
+      // list of holes. Its first appearance follows the first collection.
+      scar: cycle === firstHarvest ? ease((seconds - traces.event.start - 43) / 10)
+        : Number(cycle > firstHarvest),
       flotsam: event.kind === 'gravity' || event.kind === 'abyss'
         ? ease((seconds - event.start - (event.kind === 'gravity' ? 56 : 82)) / 5)
         * (1 - ease((seconds - event.start - 2 * dayLength) / (3 * dayLength))) : 0,
