@@ -1,7 +1,7 @@
-import { islandGrowth, mix } from '../../world/basin.js?v=reverie-1';
-import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-23';
-import { sampleSea } from '../sea-state.js?v=reverie-2';
-import { blossomTip, drawBlossom } from './blossom.js?v=reverie-3';
+import { islandGrowth, mix } from '../../world/basin.js?v=reverie-2';
+import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-24';
+import { sampleSea } from '../sea-state.js?v=reverie-3';
+import { blossomTip, drawBlossom } from './blossom.js?v=reverie-4';
 
 const TAU = Math.PI * 2;
 function noise(n) {

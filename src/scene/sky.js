@@ -1,14 +1,17 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
-import { atmosphereSource } from './atmosphere.js?v=reverie-26';
-import { daylightSource } from './daylight.js?v=reverie-24';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-24';
+import { atmosphereSource } from './atmosphere.js?v=reverie-27';
+import { daylightSource } from './daylight.js?v=reverie-25';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-8';
-import { ringSource } from './dreams/rings.js?v=reverie-2';
-import { cometSource } from './dreams/comet.js?v=reverie-1';
-import { echoSource } from './dreams/echoes.js?v=reverie-1';
-import { oceanSource } from './ocean.js?v=reverie-7';
-import { tideSource } from './dreams/tides.js?v=reverie-2';
-import { firmamentSource } from './dreams/firmament.js?v=reverie-1';
+import { weatherSource } from './weather.js?v=reverie-9';
+import { ringSource } from './dreams/rings.js?v=reverie-3';
+import { cometSource } from './dreams/comet.js?v=reverie-2';
+import { echoSource } from './dreams/echoes.js?v=reverie-2';
+import { oceanSource } from './ocean.js?v=reverie-8';
+import { tideSource } from './dreams/tides.js?v=reverie-3';
+import { firmamentSource } from './dreams/firmament.js?v=reverie-2';
+import { transitSource } from './dreams/transit.js?v=reverie-1';
+import { observerSource } from './dreams/observer.js?v=reverie-1';
+import { gravitySource } from './dreams/gravity.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
@@ -26,6 +29,7 @@ uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
 uniform vec4 uRainFront;
 uniform vec4 uSolarView, uSea;
 uniform vec4 uDream, uWhale, uFable;
+uniform vec4 uOmen, uFocus;
 uniform float uStorySeed;
 
 float hash(vec2 p) {
@@ -142,6 +146,9 @@ ${cometSource}
 ${weatherSource}
 ${atmosphereSource}
 ${echoSource}
+${transitSource}
+${observerSource}
+${gravitySource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);
@@ -225,6 +232,7 @@ vec3 sky(vec2 p, float aspect) {
   }
   color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
   if (uRings.x > 0.001) color = homeRings(color, p, aspect);
+  if (uOmen.x == 2.0) color = observerSky(color, p);
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005 || dusk > 0.005) {
@@ -263,6 +271,7 @@ vec3 sky(vec2 p, float aspect) {
   cloudColor += vec3(0.40, 0.45, 0.57) * cloudFlash;
   color = mix(color, cloudColor, clouds * 0.95);
   color *= 1.0 - uWeather.x * day * 0.10;
+  if (uOmen.x == 1.0) color = transitSky(color, p, aspect);
 
   // Opaque rock blocks the solar/lunar disks; aerial perspective lightens its
   // own colour instead of mixing the background sun through its surface.
@@ -303,6 +312,7 @@ void main() {
   }
   if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
   if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
+  if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);

@@ -1,4 +1,4 @@
-import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-23';
+import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-24';
 
 // One fixed transect from the clearing to the point. Three soil levels retain
 // different high-water marks. No simulation step depends on a browser frame.

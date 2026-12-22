@@ -17,9 +17,10 @@ function animate(now) {
   frame = 0;
   if (document.hidden || dialog.open) return;
   if (now - previous >= 45) {
-    elapsed += previous ? Math.min(now - previous, 100) : 0;
+    const paused = document.documentElement.hasAttribute('data-observed');
+    if (previous && !paused) elapsed += Math.min(now - previous, 100);
     previous = now;
-    paint(elapsed);
+    if (!paused) paint(elapsed);
   }
   wake();
 }

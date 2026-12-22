@@ -1,9 +1,11 @@
-import { basin } from '../world/basin.js?v=reverie-1';
-import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-23';
-import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-1';
-import { sampleSea } from '../scene/sea-state.js?v=reverie-2';
-import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-4';
+import { basin } from '../world/basin.js?v=reverie-2';
+import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-24';
+import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-2';
+import { sampleSea } from '../scene/sea-state.js?v=reverie-3';
+import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-5';
 import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
+import { anomalyAt } from '../world/anomalies.js?v=reverie-1';
+import { createPressure } from './pressure.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -18,7 +20,7 @@ export function createAmbience(button) {
   const label = button.querySelector('.nature-state');
   let context;
   let master;
-  let layers;
+  let layers, surroundings, pressure;
   let timer = 0;
   let suspendTimer = 0;
   let enabled = false;
@@ -51,11 +53,14 @@ export function createAmbience(button) {
     master = context.createGain();
     master.gain.value = 0;
     master.connect(context.destination);
+    surroundings = context.createGain();
+    surroundings.connect(master);
 
     const length = Math.ceil(context.sampleRate * 6);
     const overlap = Math.ceil(context.sampleRate * .18);
     const buffer = context.createBuffer(1, length, context.sampleRate);
     tapNoise = buffer;
+    pressure = createPressure(context, master, buffer, target);
     const data = buffer.getChannelData(0);
     const tail = new Float32Array(overlap);
     let low = 0;
@@ -109,8 +114,8 @@ export function createAmbience(button) {
       gain.gain.value = 0;
       const pan = context.createStereoPanner?.();
       source.connect(highpass).connect(filter).connect(gain);
-      if (pan) gain.connect(pan).connect(master);
-      else gain.connect(master);
+      if (pan) gain.connect(pan).connect(surroundings);
+      else gain.connect(surroundings);
       source.start(0, offset);
       return { gain: gain.gain, frequency: filter.frequency, pan: pan?.pan };
     }
@@ -146,7 +151,7 @@ export function createAmbience(button) {
       envelope.gain.setValueAtTime(0, when);
       envelope.gain.linearRampToValueAtTime(peak * (note ? .78 : 1), when + .025);
       envelope.gain.exponentialRampToValueAtTime(.00001, when + duration);
-      oscillator.connect(envelope).connect(master);
+      oscillator.connect(envelope).connect(surroundings);
       voices.add(oscillator);
       oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); voices.delete(oscillator); };
       oscillator.start(when);
@@ -188,8 +193,8 @@ export function createAmbience(button) {
     const pan = context.createStereoPanner?.();
     if (pan) {
       pan.pan.value = (cabinX - .5) * 1.5;
-      envelope.connect(pan).connect(master);
-    } else envelope.connect(master);
+      envelope.connect(pan).connect(surroundings);
+    } else envelope.connect(surroundings);
     voices.add(source);
     source.onended = () => {
       source.disconnect(); tone.disconnect(); envelope.disconnect(); pan?.disconnect(); voices.delete(source);
@@ -202,6 +207,9 @@ export function createAmbience(button) {
     const world = sampleWorld();
     world.coast = basin.at(world.seconds);
     const seconds = world.seconds;
+    const event = anomalyAt(world.dream);
+    pressure.update(event);
+    target(surroundings.gain, 1 - (event?.hush ?? 0), .43);
     const silence = world.dream?.silence ?? 0;
     target(master.gain, .32 * (1 - silence), silence > 0 ? .23 : 1.1);
     // Listen from the same clearing as the trees and fire, while the distant
@@ -254,7 +262,10 @@ export function createAmbience(button) {
     target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8)
       * (1 - offshore) ** 2 * (1 - fold * .94));
     const slot = Math.floor(seconds / 13);
-    if (slot !== birdSlot) { birdSlot = slot; bird(world, slot); }
+    if (slot !== birdSlot) {
+      birdSlot = slot;
+      if (!event) bird(world, slot);
+    }
   }
 
   function rest() {
@@ -263,6 +274,7 @@ export function createAmbience(button) {
     timer = 0;
     for (const voice of voices) voice.stop();
     voices.clear();
+    pressure?.release();
     if (!context) return;
     target(master.gain, 0, .12);
     suspendTimer = setTimeout(() => {

@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-23';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-24';
 
 // Layered cloud motion and restrained optical effects, informed by:
 // https://www.weather.gov.sg/learn-optical-effects/

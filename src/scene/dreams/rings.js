@@ -1,4 +1,4 @@
-import { DAY_SECONDS, SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-23';
+import { DAY_SECONDS, SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-24';
 
 const TAU = Math.PI * 2;
 

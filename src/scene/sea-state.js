@@ -1,4 +1,4 @@
-import { SEA_LEVEL, sampleWind, smooth } from '../world/time.js?v=reverie-23';
+import { SEA_LEVEL, sampleWind, smooth } from '../world/time.js?v=reverie-24';
 
 const TAU = Math.PI * 2;
 

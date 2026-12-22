@@ -159,6 +159,18 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float mist = 1.0 - exp(-(uWeather.y * 4.0 + uClimate.w * 1.3 + remoteRain * 0.65) * exp(-depth * 11.0));
   color = mix(color, mix(vec3(0.07, 0.10, 0.13), vec3(0.60, 0.70, 0.72), day), mist);
   color += mix(vec3(0.040, 0.072, 0.092), vec3(0.15, 0.26, 0.29), day) * exp(-depth * 90.0) * 0.70;
+  if (uOmen.x == 1.0) {
+    float shadow = uOmen.y * smoothstep(-0.5, 0.1, screenPosition.x + 0.7 * depth - 1.0 + uOmen.y);
+    color *= 1.0 - shadow * vec3(0.85, 0.83, 0.80);
+    float target = uFocus.z + (chop + slope) * depth * 0.39;
+    float path = exp(-square((p.x - target) / (0.022 + 0.53 * depth)));
+    color += vec3(0.63, 0.79, 0.83) * uOmen.z * path * (0.19 + crest + fine + 0.58 * glitter);
+  }
+  if (uOmen.x == 2.0) {
+    float x = p.x - uFocus.x - uGaze.x * uFocus.z + depth * (slope * 0.32 + chop * 0.57);
+    color += vec3(0.73, 0.12, 0.032) * uOmen.z * exp(-square(x / (0.027 + depth * 0.80)))
+      * (crest + fine + glitter + 0.05) * smoothstep(0.0, 0.038, depth);
+  }
   return color;
 }
 `;

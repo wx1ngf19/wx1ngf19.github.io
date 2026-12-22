@@ -3,10 +3,11 @@ import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-24';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-4';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-5';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
-import { drawStrand } from './strand.js?v=reverie-1';
-import { sampleWind } from '../world/time.js?v=reverie-23';
+import { drawStrand } from './strand.js?v=reverie-2';
+import { sampleWind, smooth } from '../world/time.js?v=reverie-24';
+import { drawDebris } from './dreams/gravity.js?v=reverie-1';
 
 const TAU = Math.PI * 2;
 
@@ -508,10 +509,24 @@ function fire(ctx, x, y, size, time, flicker, world) {
   }
 
   function stone(dx, dy, rx, ry, front) {
+    const floats = world.dream?.kind === 'gravity' && dx > .51;
+    if (floats) {
+      const age = world.dream.age;
+      const first = dx > .9;
+      const rise = smooth(first ? 2 : 8, first ? 15 : 27, age);
+      const fall = Math.min(1, Math.max(0, (age - 51.4) / (first ? 2.53 : 2.17)));
+      const lift = rise * (1 - fall * fall);
+      const height = (first ? 4.9 : 2.7) + .39 * Math.sin(age * .68 + dx * 8);
+      ctx.save();
+      ctx.translate(dx + lift * (dx + .36 * Math.sin(age * .57)), dy - height * lift);
+      ctx.rotate(lift * (.42 * Math.sin(age * .7) + (first ? .9 : -1.1)));
+      ctx.translate(-dx, -dy);
+    }
     const gradient = ctx.createLinearGradient(dx, dy - ry, dx, dy + ry);
     gradient.addColorStop(0, front ? material([35, 45, 40], [137, 139, 119], world, .4, [113, 96, 70]) : material([28, 41, 37], [115, 125, 104], world, .4, [77, 78, 62]));
     gradient.addColorStop(1, material([16, 29, 27], [65, 80, 66], world, .3, [25, 39, 32]));
     polygon(ctx, [[dx - rx, dy], [dx - rx * .55, dy - ry], [dx + rx * .38, dy - ry * .9], [dx + rx, dy + ry * .1], [dx + rx * .5, dy + ry], [dx - rx * .55, dy + ry * .8]], gradient);
+    if (floats) ctx.restore();
   }
   [[-.76, -.05, .29, .14], [-.35, -.24, .29, .14], [.18, -.26, .27, .13], [.70, -.12, .29, .17], [.92, .17, .25, .15]].forEach(([dx, dy, rx, ry]) => stone(dx, dy, rx, ry, false));
   glow(ctx, 0, .08, .9, [[0, `rgba(255, 142, 43, ${.28 * world.fire})`], [.6, `rgba(220, 82, 24, ${.08 * world.fire})`], [1, 'rgba(220, 82, 24, 0)']], .32);
@@ -614,5 +629,6 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   cabin(ctx, layout, weather, time);
   if (weather.dream?.kind === 'afternoon') drawAfternoonFlight(ctx, layout, weather.dream);
   fire(ctx, x, y, size, time, flicker, { ...weather, wind: windHere(weather, x) });
+  if (world.memory?.flotsam || world.anomaly?.kind === 'gravity') drawDebris(ctx, terrain, world, motion);
   ctx.restore();
 }
