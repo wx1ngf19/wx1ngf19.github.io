@@ -1,4 +1,5 @@
-import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-25';
+import { DAY_SECONDS, WORLD_EPOCH, sampleWorld, smooth } from './time.js?v=reverie-26';
+import { anomalyAt } from './anomalies.js?v=reverie-3';
 
 // One fixed transect from the clearing to the point. Three soil levels retain
 // different high-water marks. No simulation step depends on a browser frame.
@@ -30,15 +31,24 @@ export function islandGrowth(world) {
 // a proxy inferred from the front, not a second independent weather roll.
 function forcing(w) {
   const day = w.seconds / DAY_SECONDS;
+  const event = anomalyAt(w.dream);
+  const wake = w.memory.wake;
+  // The stroke moves water first. The wake then drives a weakening return
+  // current through the same sand and seed transport as ordinary weather.
+  const scour = wake?.kind === 'anchor' || wake?.kind === 'abyss' ? wake.fade : 0;
+  const runup = event?.tide ?? event?.surge ?? event?.mist ?? 0;
+  const shade = event?.deep ?? event?.shadow ?? 0;
+  const light = w.daylight * (1 - .84 * shade);
   const deep = .5 + .29 * Math.sin(TAU * day / (19 * Math.SQRT2))
     + .21 * Math.cos(TAU * day / (7 * Math.sqrt(3)));
   const pressure = clamp(.42 * w.coverage + .23 * w.wind + .35 * w.weatherStory.peak);
-  const transport = .48 * Math.sin(w.gust[0] * 3) + .63 * (deep - .5) + .32 * (w.tide - .5);
-  const heat = clamp(.39 * w.warmth + .34 * deep + .27 * w.daylight * (1 - .5 * w.coverage));
+  const transport = .48 * Math.sin(w.gust[0] * 3) + .63 * (deep - .5) + .32 * (w.tide - .5)
+    + .31 * runup - .28 * scour;
+  const heat = clamp(.39 * w.warmth + .34 * deep + .27 * light * (1 - .5 * w.coverage));
   const gale = smooth(.43, .88, pressure) * (.54 + .46 * w.wind);
   const seed = w.memory.bloom * islandGrowth(w).bloom * (.16 + .84 * w.wind) * (1 - .7 * w.rain);
   return { heat, transport, gale, seed, ridge: w.memory.ridge, tide: w.tide, rain: w.rain,
-    gust: w.wind, light: w.daylight, moisture: w.humidity, deep };
+    gust: w.wind, light, moisture: w.humidity, deep, swell: .53 * runup + .16 * scour };
 }
 
 function remember(map, key, capacity, value) {
@@ -79,7 +89,7 @@ export function createBasin(read = sampleWorld) {
       // Swell outruns this same front by ~a day. A dispersive lead and a
       // longer trailing tail can reach the shore even if local wind is weak.
       const remote = lead(k);
-      const surf = .45 * w.gust + .31 * remote + .24 * w.gale;
+      const surf = clamp(.45 * w.gust + .31 * remote + .24 * w.gale + w.swell);
       heat += (w.heat - heat) * .067;
       rain += (w.rain - rain) * .088;
       storm += (w.gale - storm) * .058;

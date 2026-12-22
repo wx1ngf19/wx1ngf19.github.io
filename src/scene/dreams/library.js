@@ -1,5 +1,5 @@
-import { cloudAt, smooth } from '../../world/time.js?v=reverie-25';
-import { ringTransmission } from './rings.js?v=reverie-4';
+import { cloudAt, smooth } from '../../world/time.js?v=reverie-26';
+import { ringTransmission } from './rings.js?v=reverie-5';
 
 const DAY = 86400000;
 const TAU = 2 * Math.PI;

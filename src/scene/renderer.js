@@ -1,36 +1,40 @@
-import { basin } from '../world/basin.js?v=reverie-3';
-import { createEchoes } from './dreams/echoes.js?v=reverie-3';
-import { drawCamp } from './camp.js?v=reverie-29';
-import { seaForcing } from './sea-state.js?v=reverie-4';
-import { drawBirds, drawLife } from './fauna.js?v=reverie-27';
-import { drawRain } from './atmosphere.js?v=reverie-28';
-import { fragmentSource } from './sky.js?v=reverie-29';
-import { rainFront } from '../world/rainfront.js?v=reverie-3';
-import { ringState, ringTransmission, drawRingShadow } from './dreams/rings.js?v=reverie-4';
-import { cometAt, drawComet } from './dreams/comet.js?v=reverie-3';
-import { drawShoal } from './dreams/shoal.js?v=reverie-5';
-import { drawLibrary } from './dreams/library.js?v=reverie-5';
+import { basin } from '../world/basin.js?v=reverie-4';
+import { createEchoes } from './dreams/echoes.js?v=reverie-4';
+import { drawCamp } from './camp.js?v=reverie-30';
+import { seaForcing } from './sea-state.js?v=reverie-5';
+import { drawBirds, drawLife } from './fauna.js?v=reverie-28';
+import { drawRain } from './atmosphere.js?v=reverie-29';
+import { fragmentSource } from './sky.js?v=reverie-30';
+import { rainFront } from '../world/rainfront.js?v=reverie-4';
+import { ringState, ringTransmission, drawRingShadow } from './dreams/rings.js?v=reverie-5';
+import { cometAt, drawComet } from './dreams/comet.js?v=reverie-4';
+import { drawShoal } from './dreams/shoal.js?v=reverie-6';
+import { drawLibrary } from './dreams/library.js?v=reverie-6';
 import { createWonderLens, projectLensedStar, drawSkyMeteors } from './wonders.js?v=reverie-1';
-import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-25';
+import { sampleWorld, projectSun, projectEclipse, cloudAt, smooth, SEA_LEVEL } from '../world/time.js?v=reverie-26';
 import { createSeaTouch } from './sea-touch.js?v=reverie-2';
 import { createConstellation } from './constellation.js?v=reverie-1';
 import { shoreGeometry } from './geometry/shore.js?v=reverie-8';
 import { drawWhale, whalePose } from './dreams/whale.js?v=reverie-2';
-import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-4';
-import { drawPelagic } from './dreams/pelagic.js?v=reverie-4';
-import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-5';
-import { drawLeaf } from './dreams/leaf.js?v=reverie-4';
-import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-8';
-import { waterLight } from './dreams/ridge.js?v=reverie-7';
-import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-7';
-import { drawTimeSteps } from './dreams/steps.js?v=reverie-3';
-import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-4';
-import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-7';
-import { createAnomalies, stellarMask } from './dreams/anomalies.js?v=reverie-2';
+import { drawEmbers, drawDew } from './dreams/embers.js?v=reverie-5';
+import { drawPelagic } from './dreams/pelagic.js?v=reverie-5';
+import { migrationPath, carryStar } from './dreams/migration.js?v=reverie-6';
+import { drawLeaf } from './dreams/leaf.js?v=reverie-5';
+import { drawRidge, drawGrove } from './dreams/forest.js?v=reverie-9';
+import { waterLight } from './dreams/ridge.js?v=reverie-8';
+import { drawStarSnow, snowVeil } from './dreams/snow.js?v=reverie-8';
+import { drawTimeSteps } from './dreams/steps.js?v=reverie-4';
+import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-5';
+import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-8';
+import { createAnomalies, stellarMask } from './dreams/anomalies.js?v=reverie-3';
 import { drawTransit } from './dreams/transit.js?v=reverie-1';
-import { drawFreefall, drawImpact } from './dreams/gravity.js?v=reverie-2';
-import { drawAbyss } from './dreams/abyss.js?v=reverie-1';
-import { drawRoche } from './dreams/roche.js?v=reverie-1';
+import { drawFreefall, drawImpact } from './dreams/gravity.js?v=reverie-3';
+import { drawAbyss } from './dreams/abyss.js?v=reverie-2';
+import { drawRoche } from './dreams/roche.js?v=reverie-2';
+import { drawSpindrift } from './dreams/anchor.js?v=reverie-1';
+import { drawBubbles, drawSchool, drawSounding } from './dreams/pelagos.js?v=reverie-1';
+import { createBellLens, drawStillRain } from './dreams/bell.js?v=reverie-1';
+import { wakeState } from './dreams/aftermath.js?v=reverie-1';
 
 const vertexSource = `
   attribute vec2 aPosition;
@@ -89,7 +93,7 @@ function makeRenderer(canvas) {
     'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion',
     'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason',
     'uSolarView', 'uStory', 'uRainbow', 'uRainFront', 'uRings', 'uComet', 'uPass',
-    'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection', 'uOmen', 'uFocus', 'uGaze',
+    'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection', 'uOmen', 'uFocus', 'uGaze', 'uAfter',
   ].map(key => [key, gl.getUniformLocation(program, key)]));
   const dreamUniform = gl.getUniformLocation(program, 'uDream');
   const fableUniform = gl.getUniformLocation(program, 'uFable');
@@ -113,6 +117,7 @@ function makeRenderer(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   let mirrorWidth = 1, mirrorHeight = 1, mirrorReady = false;
   let lastReflection = -100, lastWorldReflection = -100;
+  let bellLens;
 
   return {
     resize(width, height) {
@@ -159,6 +164,7 @@ function makeRenderer(canvas) {
       gl.uniform4f(dreamUniform, ocean, otherSky, veil, dream?.age ?? 0);
       gl.uniform4f(fableUniform, scene.rift, scene.fold, scene.crossing, scene.roll);
       gl.uniform1f(storySeed, dream?.seed ?? 0);
+      gl.uniform4f(uniforms.uAfter, ...wakeState(world));
       const event = world.anomaly;
       if (event) {
         gl.uniform4f(uniforms.uOmen, ...event.uniform);
@@ -191,6 +197,10 @@ function makeRenderer(canvas) {
       };
       world.sunThrough = waterSource(sun, .0171875 * world.solarView[3]);
       world.moonThrough = waterSource(world.moon, .01);
+      if (event?.kind === 'anchor' || event?.kind === 'pelagos') {
+        world.sunThrough *= 1 - event.uniform[1];
+        world.moonThrough *= 1 - event.uniform[1];
+      }
       if (event?.kind === 'roche') {
         world.moonThrough *= stellarMask(event, world.moon[0] * aspect, 1 - world.moon[1], aspect, 1);
       }
@@ -247,7 +257,27 @@ function makeRenderer(canvas) {
       gl.uniform1f(uniforms.uReflectionReady, mirrorReady ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
+    refract(ctx, event, motion) {
+      if (event?.kind === 'bell' && event.t > 19 && event.t < 86) {
+        if (bellLens === undefined) {
+          try {
+            bellLens = createBellLens(gl, compile, vertexSource, position);
+          } catch (error) {
+            console.warn('Skipping the optical pass.', error.message);
+            bellLens = null;
+          }
+        }
+        const drawn = bellLens?.draw(ctx, viewportWidth, viewportHeight, event, motion);
+        gl.useProgram(program);
+        gl.bindTexture(gl.TEXTURE_2D, reflection);
+        return drawn;
+      } else if (bellLens) {
+        bellLens.destroy();
+        bellLens = undefined;
+      }
+    },
     destroy() {
+      bellLens?.destroy();
       echoes.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
@@ -341,6 +371,7 @@ export function createUniverse(surface, starCanvas) {
   let lastFrame = 0;
   let request = 0;
   let motionAmount = 1;
+  let frozenFrame = null;
   let world = sampleWorld();
   let company = 0;
   let sharedUntil = 0;
@@ -359,7 +390,7 @@ export function createUniverse(surface, starCanvas) {
     preparedHeight = height;
   }
 
-  function drawStars(scene) {
+  function drawStars(scene, pointer) {
     if (!context) return;
     context.clearRect(0, 0, width, height);
 
@@ -395,6 +426,7 @@ export function createUniverse(surface, starCanvas) {
     const celestial = world.celestial || DEFAULT_NIGHT;
     const dream = world.dream;
     const event = world.anomaly;
+    const interest = 1 - (event?.hold ?? 0);
     const flicker = 1 - (event?.still ?? 0);
     const migration = dream?.kind === 'migration' && motionAmount > .5
       ? migrationPath(context, width, height, dream) : null;
@@ -438,7 +470,7 @@ export function createUniverse(surface, starCanvas) {
       const twinkle = Math.max(.25, .82 + scintillation * .18 * motionAmount * (.6 + smooth(.3, .79, y / height) * 1.15));
       const distance = Math.hypot(x - pointerX, y - pointerY);
       const proximity = Math.abs(target.x) + Math.abs(target.y) > .005 && motionAmount > .5
-        ? Math.max(0, 1 - distance / Math.min(115, width * .22)) : 0;
+        ? interest * Math.max(0, 1 - distance / Math.min(115, width * .22)) : 0;
       const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12) * (migration?.visibility ?? 1);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
       const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
@@ -519,6 +551,9 @@ export function createUniverse(surface, starCanvas) {
     if (dream?.kind === 'embers') drawEmbers(context, width, height, world, dream);
     if (dream?.kind === 'ocean' || dream?.kind === 'mirror') drawPelagic(context, width, height, dream, motionAmount);
     if (event?.kind === 'roche') drawRoche(context, width, height, event, motionAmount);
+    if (event?.kind === 'anchor') drawSpindrift(context, width, height, event, motionAmount);
+    if (event?.kind === 'pelagos') drawSchool(context, width, height, event, motionAmount);
+    drawBubbles(context, width, height, world, motionAmount);
     drawShoal(context, width, height, world, motionAmount);
     const coast = coastTransform(width, height, world, motionAmount);
     const land = 1 - smooth(.07, .43, scene.fold);
@@ -552,6 +587,14 @@ export function createUniverse(surface, starCanvas) {
       drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount),
         world, motion: motionAmount, coast });
       drawGrove(context, width, height, world, motionAmount);
+      if (event?.kind === 'anchor' || event?.kind === 'pelagos') {
+        context.save();
+        context.globalCompositeOperation = 'source-atop';
+        context.fillStyle = event.kind === 'anchor' ? '#03161d' : '#001525';
+        context.globalAlpha = event.kind === 'pelagos' ? event.deep * (.31 + .45 * world.daylight) : event.strength * .54;
+        context.fillRect(0, 0, width, height);
+        context.restore();
+      }
       if (event?.kind === 'roche' || event?.kind === 'abyss') {
         // Only light opaque silhouettes on the foreground canvas.
         context.save();
@@ -577,14 +620,24 @@ export function createUniverse(surface, starCanvas) {
     if (!coast && !scene.fold) drawLife(context, width, height, world, motionAmount);
     if (!scene.fold && scene.crossing < .01) drawRain(context, width, height, world, motionAmount);
     if (event?.kind === 'transit') drawTransit(context, width, height, event, motionAmount);
+    if (event?.kind === 'pelagos') drawSounding(context, width, height, event);
     if (event?.kind === 'gravity') drawImpact(context, width, height, event, motionAmount);
   }
 
   function draw() {
     world = sampleWorld();
-    world.coast = basin.at(world.seconds);
     // Avoid orphaned light shafts or droplets if the WebGL surface is lost.
     if (renderer) anomalies.prepare(world, width, height, motionAmount);
+    const hold = world.anomaly?.hold ?? 0;
+    // Leave the composited frame on screen throughout the fourth toll.
+    // Only the foreground drops listen to the pointer during this interval.
+    if (hold === 1 && frozenFrame === world.seconds) {
+      context.clearRect(0, 0, width, height);
+      drawStillRain(context, width, height, world, pointer, motionAmount);
+      return;
+    }
+    frozenFrame = null;
+    world.coast = basin.at(world.seconds);
     world.comet = cometAt(world);
     if (motionAmount <= .5 && world.comet.shower) world.comet.veil = 0;
     world.rings = ringState(world, renderer ? world.comet.veil : 1);
@@ -599,10 +652,16 @@ export function createUniverse(surface, starCanvas) {
     drift.x = (Math.sin(world.seconds * .055) * .055 + Math.sin(world.seconds * .017) * .025) * motionAmount;
     drift.y = Math.sin(world.seconds * .046) * .033 * motionAmount;
     const scene = projections(world.dream, motionAmount);
-    renderer?.draw(time, pointer, ripple, drift, world, motionAmount, scene);
+    const still = hold ? { x: pointer.x * (1-hold), y: pointer.y * (1-hold) } : pointer;
+    renderer?.draw(time, still, ripple, drift, world, motionAmount, scene);
     root.dataset.weather = world.weather;
     root.style.setProperty('--daylight', world.daylight.toFixed(3));
-    drawStars(scene);
+    drawStars(scene, still);
+    if (context && renderer) {
+      const warped = renderer.refract(context, world.anomaly, motionAmount);
+      if (hold === 1 && warped) frozenFrame = world.seconds;
+      if (world.anomaly?.kind === 'bell') drawStillRain(context, width, height, world, pointer, motionAmount);
+    }
   }
 
   function animate(timestamp) {
@@ -611,7 +670,7 @@ export function createUniverse(surface, starCanvas) {
     if (!lastFrame) lastFrame = timestamp;
     const elapsed = timestamp - lastFrame;
     if (elapsed >= 31) {
-      renderer?.observeFrame(elapsed);
+      if (frozenFrame === null) renderer?.observeFrame(elapsed);
       const delta = Math.min(elapsed / 1000, 0.08);
       time += delta;
       const ease = 1 - Math.exp(-delta * 2.4);
@@ -632,6 +691,7 @@ export function createUniverse(surface, starCanvas) {
   }
 
   function resize() {
+    frozenFrame = null;
     signature.clear();
     width = window.innerWidth;
     height = window.innerHeight;
@@ -698,11 +758,12 @@ export function createUniverse(surface, starCanvas) {
       const screenX = (x * .5 + .5) * width, screenY = (.5 - y * .5) * height;
       const enabled = seek && motionAmount > .5;
       if (enabled) anomalies.point(x, y);
+      if (world.anomaly?.hold > .01) return;
       signature.point(screenX, screenY, time, enabled);
       if (enabled) seaTouch.add(screenX, screenY, time, world, width, height);
     },
     interact(x, y) {
-      if (!active || motionAmount <= .5 || document.hidden) return;
+      if (!active || motionAmount <= .5 || document.hidden || world.anomaly?.hold > .01) return;
       const screenX = x * width, screenY = (1 - y) * height;
       if (y < SEA_LEVEL && screenY >= shoreGeometry(width, height).groundAt(screenX)) return;
       seaTouch.add(screenX, screenY, time, world, width, height);
@@ -712,6 +773,7 @@ export function createUniverse(surface, starCanvas) {
       effect.time = time;
     },
     setMotionAmount(value) {
+      frozenFrame = null;
       motionAmount = Math.max(.1, Math.min(1, value));
       if (motionAmount <= .5) clearTouches();
     },

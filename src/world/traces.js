@@ -1,5 +1,5 @@
-import { smooth } from './time.js?v=reverie-25';
-import { STEPS, basin, mix } from './basin.js?v=reverie-3';
+import { smooth } from './time.js?v=reverie-26';
+import { STEPS, basin, mix } from './basin.js?v=reverie-4';
 
 const TAU = 2 * Math.PI;
 const count = 32;

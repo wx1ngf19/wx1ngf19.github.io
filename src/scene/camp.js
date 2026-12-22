@@ -3,11 +3,11 @@ import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-25';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
 import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
-import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-6';
+import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-7';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
-import { drawStrand } from './strand.js?v=reverie-3';
-import { sampleWind, smooth } from '../world/time.js?v=reverie-25';
-import { drawDebris } from './dreams/gravity.js?v=reverie-2';
+import { drawStrand } from './strand.js?v=reverie-4';
+import { sampleWind, smooth } from '../world/time.js?v=reverie-26';
+import { drawDebris } from './dreams/gravity.js?v=reverie-3';
 
 const TAU = Math.PI * 2;
 

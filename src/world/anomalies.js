@@ -1,4 +1,4 @@
-import { smooth } from './time.js?v=reverie-25';
+import { smooth } from './time.js?v=reverie-26';
 
 // The meteor train is silent in orbit. Each atmospheric entry has a light
 // cue, then a pressure wave that takes longer to reach shore for distant ones.
@@ -16,6 +16,37 @@ export function anomalyAt(dream) {
   if (!dream) return null;
   const { kind, age: t, strength, seed } = dream;
   const span = (a, b, c, d) => smooth(a, b, t) * (1 - smooth(c, d, t));
+  if (kind === 'anchor') {
+    // The windlass slows at the end of each pitch. The next load reaches
+    // the shore in water, then the delayed groan rolls over the trees.
+    const turn = Math.max(0, t - 9) / 19;
+    const travel = turn - Math.sin(turn * 2 * Math.PI) * .122;
+    const pull = span(7, 23, 77, 93);
+    let shock = 0, clang = 0;
+    for (const stop of [28, 47, 66, 85]) {
+      shock += impulse(t - stop, .72);
+      clang += impulse(t - stop - 2.4, .46);
+    }
+    const strain = pull * (.59 - .41 * Math.cos(turn * 2 * Math.PI));
+    return { kind, t, strength, seed, travel, strain, pull, shock, clang,
+      tide: .63 * pull + .37 * shock, wind: 1 + strain + .87 * clang, hush: .74 * strength };
+  }
+  if (kind === 'pelagos') {
+    const deep = span(1, 23, 94, 115);
+    const screw = span(28, 63, 80, 99);
+    const beam = span(49, 56, 79, 84);
+    const lock = span(64, 72, 78, 86);
+    return { kind, t, strength, seed, deep, screw, beam, lock,
+      wind: 1 - .9 * deep, hush: .93 * deep };
+  }
+  if (kind === 'bell') {
+    const stroke = Math.min(3, Math.max(0, Math.floor((t - 6) / 14)));
+    const age = t - 6 - stroke * 14;
+    const toll = impulse(age, .27);
+    const hold = span(48, 54, 68, 74);
+    return { kind, t, strength, seed, stroke, age, toll, hold,
+      wind: 1 - .8 * strength, hush: .94 * strength };
+  }
   if (kind === 'transit') {
     const shadow = span(13, 41, 92, 119);
     const beam = span(57, 62, 92, 97);

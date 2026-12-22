@@ -1,4 +1,4 @@
-import { smooth } from '../world/time.js?v=reverie-25';
+import { smooth } from '../world/time.js?v=reverie-26';
 
 // Three quiet partials and one band of surf. All pass through the existing
 // nature control. There are no oscillators running between encounters.
@@ -51,7 +51,32 @@ export function createPressure(context, master, noise, target) {
       target(voice.gain, gain * strength, delay);
       if (voice.pan) target(voice.pan, Math.max(-1, Math.min(1, pan)), delay);
     }
-    if (kind === 'transit') {
+    if (kind === 'anchor') {
+      const { strain, pull, clang, shock } = event;
+      const pitch = 47 + 9 * strain + .95 * Math.sin(t * 2.5);
+      level(0, 189 + 1100 * strain + 1420 * clang, .17 * pull + .23 * clang, .18, .086);
+      level(1, pitch + 24 * shock, .017 * strain + .024 * shock, .22, .092);
+      level(2, 132 + 4 * clang, .018 * clang + .004 * strain, -.17, .06);
+      level(3, 316 + 12 * clang, .009 * clang ** 1.6, .48, .046);
+    } else if (kind === 'pelagos') {
+      const { deep, screw, beam } = event;
+      const pan = Math.tanh((78 - t) * .066);
+      const churn = (.5 + .5 * Math.cos(5 * 1.02 * t)) ** 3;
+      const hz = 51 + 7 * pan;
+      level(0, 172 + 370 * screw * churn, .14 * deep + .13 * screw, pan, .14);
+      level(1, hz, deep * .01 + screw * .012, pan);
+      level(2, hz * 2.01, screw * (.004 + .008 * churn), pan - .14, .12);
+      level(3, 210 + 19 * pan, .004 * beam, .63 - smooth(53, 71, t));
+    } else if (kind === 'bell') {
+      // Inharmonic partials die away at different rates. The fourth
+      // sounds lower, and is cut short as the local soundscape stops.
+      const { stroke, toll } = event;
+      const hz = [61, 57, 52, 41][stroke];
+      level(0, 146 + 909 * toll, .23 * toll ** 2, 0, .073);
+      level(1, hz, .032 * Math.sqrt(toll), 0, .07);
+      level(2, 2.014 * hz, .021 * toll, -.44, .064);
+      level(3, 4.79 * hz, .012 * toll ** 1.5, .44, .056);
+    } else if (kind === 'transit') {
       const { shadow, beam, scan, lock } = event;
       const pan = .85 - 1.55 * smooth(18, 108, t);
       const sweep = (1 - lock) * (scan * 1.6 - .8) - .67 * lock;

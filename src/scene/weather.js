@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-25';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-26';
 
 // Rain shafts can evaporate before reaching the sea; local fog can drift
 // beneath them while the rest of the coast stays clear. Eclipse and green-flash

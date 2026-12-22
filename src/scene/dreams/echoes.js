@@ -1,7 +1,7 @@
-import { basin, STEPS, mix } from '../../world/basin.js?v=reverie-3';
-import { evolve, traceLight } from '../../world/traces.js?v=reverie-3';
-import { flank } from './ridge.js?v=reverie-7';
-import { shoalStrength } from './shoal.js?v=reverie-5';
+import { basin, STEPS, mix } from '../../world/basin.js?v=reverie-4';
+import { evolve, traceLight } from '../../world/traces.js?v=reverie-4';
+import { flank } from './ridge.js?v=reverie-8';
+import { shoalStrength } from './shoal.js?v=reverie-6';
 
 // A single strip is shared by the sky pass, its reflection and the sea.
 // RG hold the two evolved currents, B the sand, A the old basalt profile.

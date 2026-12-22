@@ -1,4 +1,4 @@
-import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-25';
+import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-26';
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { paintWhale } from './whale.js?v=reverie-2';
 

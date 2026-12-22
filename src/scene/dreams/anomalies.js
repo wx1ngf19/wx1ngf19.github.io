@@ -1,7 +1,7 @@
-import { anomalyAt } from '../../world/anomalies.js?v=reverie-2';
-import { smooth } from '../../world/time.js?v=reverie-25';
-import { cabinLayout } from '../camp.js?v=reverie-29';
-import { createGaze } from './observer.js?v=reverie-2';
+import { anomalyAt } from '../../world/anomalies.js?v=reverie-3';
+import { smooth } from '../../world/time.js?v=reverie-26';
+import { cabinLayout } from '../camp.js?v=reverie-30';
+import { createGaze } from './observer.js?v=reverie-3';
 
 export function createAnomalies(root) {
   const eye = createGaze();
@@ -18,7 +18,7 @@ export function createAnomalies(root) {
       const event = anomalyAt(world.dream);
       if (current?.kind === 'observer' && current.start !== world.dream?.start) eye.reset();
       current = event;
-      pauseOrb(event?.kind === 'observer' && event.still > .81);
+      pauseOrb((event?.kind === 'observer' && event.still > .81) || event?.hold > .98);
       if (!event) return;
       const { kind, t, strength, seed } = event;
       const aspect = width / height;
@@ -30,7 +30,46 @@ export function createAnomalies(root) {
       world.rainbow *= 1 - strength;
       world.aurora *= 1 - strength;
       world.wonder[1] *= 1 - strength;
-      if (kind === 'transit') {
+      if (kind === 'anchor') {
+        const size = Math.min(1, .48 + .47 * aspect);
+        const lean = (.16 + .15 * seed) * Math.min(1, aspect);
+        const x = (.09 + .07 * seed) * Math.min(1, aspect) ** 2 + .009 * Math.sin(t * .22) * motion;
+        event.pose = [x, lean, size, event.travel];
+        event.uniform = [6, strength, event.pull, event.shock * motion];
+        event.gaze = [event.strain, event.clang];
+        world.starLight *= 1 - strength;
+        world.coverage *= 1 - strength * .52;
+        world.fog *= 1 - strength * .8;
+        world.wetness = Math.max(world.wetness, event.pull);
+      } else if (kind === 'pelagos') {
+        const cabin = cabinLayout(width, height);
+        const scale = Math.min(1.2, .54 + aspect * .39);
+        // The screw trails behind the ship. The inspection light is
+        // bolted to a boss on the hull, just forward of the shaft.
+        const x = (77 - t) * (.015 * aspect + .009)
+          + (1 - smooth(12, 49, t)) * (1.13 + .98 * aspect)
+          - smooth(84, 104, t) * (.29 * aspect + .28);
+        const y = .59 + (seed - .5) * .08 - x * .105;
+        const scan = 1.1 - .91 * smooth(51, 71, t) - .48 * smooth(77, 85, t);
+        const target = scan * width * (1 - event.lock) + cabin.x * event.lock;
+        event.focus = [width / 2 + height * (x - .32 * scale), height * (1 - y + .019 * scale),
+          target, cabin.y - cabin.width * .29];
+        event.pose = [x, y, scale, (target - width / 2) / height];
+        event.uniform = [7, event.deep, event.screw, event.beam];
+        event.gaze = [event.lock, motion];
+        world.starLight *= 1 - event.deep;
+        world.fog *= 1 - event.deep;
+        world.coverage *= 1 - event.deep;
+        world.rain *= 1 - event.deep;
+      } else if (kind === 'bell') {
+        event.local = world.seconds - world.dream.start;
+        event.uniform = [8, strength, event.stroke, event.stroke === 3 ? event.local - 48 : event.age];
+        event.pose = [(seed - .5) * .13 * aspect, .579, event.hold, event.toll * motion];
+        world.coverage *= 1 - .95 * strength;
+        world.fog *= 1 - strength;
+        world.rain *= 1 - strength;
+        world.moonlight *= 1 - .92 * strength;
+      } else if (kind === 'transit') {
         const cabin = cabinLayout(width, height);
         const origin = (.625 + (77 - t) * .010 * (.78 + .22 * motion)) * width;
         const target = event.scan * width * (1 - event.lock) + cabin.x * event.lock;

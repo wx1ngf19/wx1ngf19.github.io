@@ -177,6 +177,14 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     color += vec3(1., .225, .062) * uOmen.y * glow * (.13 + .87 * uFocus.w)
       * (.043 + .36 * fine + .62 * crest + .73 * glitter + .15 * breaker);
   }
+  if (uOmen.x == 6.) color = chainSea(color,p,depth,crest,chop,lace);
+  if (uOmen.x == 8.) color = bellWater(color,p,depth,crest,fleck);
+  if (uAfter.y > .001) color = lingeringSea(color,p,aspect,depth,chop,crest,fleck);
+  if (uOmen.x == 7.) {
+    float path = exp(-square((p.x-uFocus.w+depth*chop*.52)/(.034+depth*.53)));
+    color *= 1.-vec3(.86,.57,.44)*uOmen.y;
+    color += vec3(.53,.79,.75)*uOmen.w*path*(.06+crest+fine+glitter);
+  }
   return color;
 }
 `;

@@ -1,19 +1,23 @@
-import { SEA_LEVEL } from '../world/time.js?v=reverie-25';
-import { atmosphereSource } from './atmosphere.js?v=reverie-28';
-import { daylightSource } from './daylight.js?v=reverie-26';
+import { SEA_LEVEL } from '../world/time.js?v=reverie-26';
+import { atmosphereSource } from './atmosphere.js?v=reverie-29';
+import { daylightSource } from './daylight.js?v=reverie-27';
 import { wonderSource } from './wonders.js?v=reverie-1';
-import { weatherSource } from './weather.js?v=reverie-10';
-import { ringSource } from './dreams/rings.js?v=reverie-4';
-import { cometSource } from './dreams/comet.js?v=reverie-3';
-import { echoSource } from './dreams/echoes.js?v=reverie-3';
-import { oceanSource } from './ocean.js?v=reverie-9';
-import { tideSource } from './dreams/tides.js?v=reverie-4';
-import { firmamentSource } from './dreams/firmament.js?v=reverie-3';
+import { weatherSource } from './weather.js?v=reverie-11';
+import { ringSource } from './dreams/rings.js?v=reverie-5';
+import { cometSource } from './dreams/comet.js?v=reverie-4';
+import { echoSource } from './dreams/echoes.js?v=reverie-4';
+import { oceanSource } from './ocean.js?v=reverie-10';
+import { tideSource } from './dreams/tides.js?v=reverie-5';
+import { firmamentSource } from './dreams/firmament.js?v=reverie-4';
 import { transitSource } from './dreams/transit.js?v=reverie-1';
-import { observerSource } from './dreams/observer.js?v=reverie-2';
-import { gravitySource } from './dreams/gravity.js?v=reverie-2';
-import { abyssSource } from './dreams/abyss.js?v=reverie-1';
-import { rocheSource } from './dreams/roche.js?v=reverie-1';
+import { observerSource } from './dreams/observer.js?v=reverie-3';
+import { gravitySource } from './dreams/gravity.js?v=reverie-3';
+import { abyssSource } from './dreams/abyss.js?v=reverie-2';
+import { rocheSource } from './dreams/roche.js?v=reverie-2';
+import { anchorSource } from './dreams/anchor.js?v=reverie-1';
+import { pelagosSource } from './dreams/pelagos.js?v=reverie-1';
+import { bellSource } from './dreams/bell.js?v=reverie-1';
+import { aftermathSource } from './dreams/aftermath.js?v=reverie-1';
 
 export const fragmentSource = `
 precision highp float;
@@ -153,6 +157,10 @@ ${observerSource}
 ${gravitySource}
 ${abyssSource}
 ${rocheSource}
+${anchorSource}
+${pelagosSource}
+${bellSource}
+${aftermathSource}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);
@@ -199,6 +207,7 @@ vec3 sky(vec2 p, float aspect) {
   if (uTrace.z > 0.001) color += uTrace.z * tideOfGlass(p, h);
   if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
   if (uComet.w > 0.001) color += returningComet(p, aspect);
+  if (uAfter.y > .001) color += lingeringSky(p, aspect, night);
   color += atmosphericLight(p);
 
   // Chord distance is a smooth angular metric shared by glare and cloud light.
@@ -278,6 +287,8 @@ vec3 sky(vec2 p, float aspect) {
   color = mix(color, cloudColor, clouds * 0.95);
   color *= 1.0 - uWeather.x * day * 0.10;
   if (uOmen.x == 1.0) color = transitSky(color, p, aspect);
+  if (uOmen.x == 6.0) color = chainSky(color, p);
+  if (uOmen.x == 7.0) color = upperSea(color, p, aspect);
 
   // Opaque rock blocks the solar/lunar disks; aerial perspective lightens its
   // own colour instead of mixing the background sun through its surface.
@@ -289,6 +300,8 @@ vec3 sky(vec2 p, float aspect) {
   vec3 aerial = mix(vec3(0.028, 0.049, 0.066), vec3(0.47, 0.60, 0.63), day);
   aerial += tint * sunset * towardSun * 0.13;
   mountain = mix(mountain, aerial, 0.22 + uWeather.y * 0.30);
+  if (uOmen.x == 6.) mountain *= 1.-.56*uOmen.y;
+  if (uOmen.x == 7.) mountain *= 1.-vec3(.95,.84,.76)*uOmen.y;
   color = mix(color, mountain, land);
   float mist = 1.0 - exp(-uWeather.y * 5.0 * exp(-h * 8.0) * (0.75 + detail * 0.25));
   vec3 mistColor = mix(vec3(0.075, 0.105, 0.13), vec3(0.64, 0.72, 0.73), day);

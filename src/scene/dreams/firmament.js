@@ -1,4 +1,4 @@
-import { SEA_LEVEL } from '../../world/time.js?v=reverie-25';
+import { SEA_LEVEL } from '../../world/time.js?v=reverie-26';
 
 // In the open sky, on the voyage and inside the tide, the same stellar dust
 // is seen through three different projections.

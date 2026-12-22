@@ -1,4 +1,4 @@
-import { sampleWind, smooth } from './time.js?v=reverie-25';
+import { sampleWind, smooth } from './time.js?v=reverie-26';
 
 // Arrival can stay high for over a minute. Cloud and moisture close the
 // distance while it holds, then the first local drops bring the front ashore.

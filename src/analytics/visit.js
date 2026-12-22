@@ -1,5 +1,5 @@
 import { API_ORIGIN, SITE_ORIGIN } from './config.js?v=atlas-1';
-import { setStarlight } from '../scene/dreams/library.js?v=reverie-5';
+import { setStarlight } from '../scene/dreams/library.js?v=reverie-6';
 
 let sent = false;
 
@@ -61,7 +61,7 @@ function record() {
   }).then(async response => {
     if (response.headers.get('X-Reverie-Lantern') !== '1') return;
     watchLight();
-    const { watchLantern } = await import('./lantern.js?v=atlas-3');
+    const { watchLantern } = await import('./lantern.js?v=atlas-4');
     watchLantern();
   }).catch(() => {});
 }

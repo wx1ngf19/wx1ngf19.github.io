@@ -6,7 +6,9 @@ const durations = {
   migration: 72, ocean: 70, mirror: 64, embers: 76, whale: 62, afternoon: 48, still: 40,
   depart: 72, return: 72, shade: 64, rift: 70, snow: 86, steps: 78, turn: 94,
   transit: 124, gravity: 82, observer: 84, abyss: 96, roche: 112,
+  anchor: 106, pelagos: 116, bell: 104,
 };
+const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche', 'anchor', 'pelagos', 'bell'];
 const recurring = ['migration', 'ocean', 'mirror', 'embers', 'whale', 'afternoon', 'still'];
 
 function sample(index, salt) {
@@ -29,8 +31,30 @@ function suspendedTime(age) {
   return 2 + 26 * u * u * (2 - u) + 12 * ease(u);
 }
 
+// The fourth stroke slows the coast to rest. The bell itself keeps time.
+// Match both the position and velocity of the shared clock at re-entry.
+function bellTime(t) {
+  if (t < 48 || t >= 102) return t;
+  if (t < 54) return t - (t - 48) ** 2 / 12;
+  if (t <= 68) return 51;
+  const u = (t - 68) / 34;
+  return 51 + 34 * u * u * (2 - u) + 17 * ease(u);
+}
+
+// Reconstruct the wake even when nobody was here to see its origin.
+// Days of persistence depend on what is left behind.
+const lifetimes = { anchor: 5, pelagos: 4, bell: 3, roche: 7, observer: 3, transit: 2, gravity: 5, abyss: 5 };
+function aftermath(event, seconds, dayLength) {
+  const { start, duration, kind, seed } = event;
+  const age = seconds - start - duration;
+  const lifetime = lifetimes[kind] * dayLength;
+  if (age <= -12 || age >= lifetime) return null;
+  const fade = ease((age + 12) / 20) * (1 - ease((age / lifetime - .2) / .8));
+  return { kind, seed, age, fade };
+}
+
 export function createDreamClock(dayLength, crossing, forecast) {
-  let cycle, calendar, migrations, traces;
+  let cycle, calendar, migrations, traces, previous;
 
   function reserve(kind, first, last) {
     let best, score = -Infinity;
@@ -53,6 +77,8 @@ export function createDreamClock(dayLength, crossing, forecast) {
       if (kind === 'transit') start = midnight - 194 + seed * 6;
       if (kind === 'gravity') start = midnight - dayLength / 2 - 28 + seed * 12;
       if (kind === 'abyss') start = midnight - dayLength / 2 - 26 + seed * 6;
+      if (kind === 'anchor') start = midnight - 193 + seed * 5;
+      if (kind === 'pelagos') start = midnight - 153 + seed * 8;
       if (kind === 'departure') {
         start = crossing(night, -1) - 10;
         duration = crossing(night, 1) + 10 - start;
@@ -89,24 +115,24 @@ export function createDreamClock(dayLength, crossing, forecast) {
       }
     }
     // Only use vacancies left by the original calendar. One encounter in
-    // each 33-day cycle. With five slots any step from 1 to 4 visits
-    // each encounter exactly once, including before the epoch.
-    const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche'];
-    const group = Math.floor(cycle / 5);
-    const step = 1 + Math.floor(sample(group, 23117) * 4);
-    const offset = Math.floor(sample(group, 29137) * 5);
-    const kind = encounters[((cycle - group * 5) * step + offset) % 5];
+    // each 33-day cycle. An odd stride visits all eight slots exactly once.
+    const group = Math.floor(cycle / encounters.length);
+    const step = 1 + 2 * Math.floor(sample(group, 23117) * 4);
+    const offset = Math.floor(sample(group, 29137) * encounters.length);
+    const kind = encounters[((cycle - group * encounters.length) * step + offset) % encounters.length];
     const event = reserve(kind, first + SPAN, first + (kind === 'gravity' || kind === 'abyss' ? 21 : 32));
     traces = { away, home, snow, voyage, event, thaw: crossing(snow.night, 1),
       sprouting: crossing(shade.night + 2, 1), autumn: (first + 27) * dayLength };
   }
 
   function remember(seconds) {
-    const { away, home, snow, voyage, event, thaw, sprouting, autumn } = traces;
+    const { away, home, snow, voyage, thaw, sprouting, autumn } = traces;
+    const event = seconds < traces.event.start ? previous : traces.event;
     const phase = event => (seconds - event.start) / event.duration;
     const growth = ease((seconds - sprouting) / (dayLength * 2));
     const leaves = 1 - ease((seconds - autumn) / (dayLength * 3));
     return {
+      wake: aftermath(event, seconds, dayLength),
       flotsam: event.kind === 'gravity' || event.kind === 'abyss'
         ? ease((seconds - event.start - (event.kind === 'gravity' ? 56 : 82)) / 5)
         * (1 - ease((seconds - event.start - 2 * dayLength) / (3 * dayLength))) : 0,
@@ -125,6 +151,11 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const index = Math.floor(night / SPAN);
     const next = Math.floor(night / CYCLE);
     if (next !== cycle) {
+      if (cycle !== next - 1) {
+        cycle = next - 1;
+        plan(cycle * CYCLE);
+      }
+      previous = traces.event;
       cycle = next;
       plan(cycle * CYCLE);
     }
@@ -135,6 +166,16 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const bearing = (index % 8 + turn) * Math.PI / 4;
     const event = calendar.get(night);
     const clock = { seconds: elapsed, bearing, dream: null, memory: remember(elapsed) };
+    // A faint time reversal at the same hour on later days. Stay clear of
+    // other stories and of both ends of the calendar day.
+    if (clock.memory.wake?.kind === 'bell') {
+      const echo = elapsed - night * dayLength - 100;
+      if (Math.abs(echo) < 4 && (!event || elapsed > event.start + event.duration + 30)) {
+        const recoil = (1 + Math.cos(echo * Math.PI / 4)) * .5;
+        clock.seconds -= 4 * recoil * clock.memory.wake.fade;
+        clock.memory.wake.pulse = recoil;
+      }
+    }
     if (!event) return clock;
     const age = elapsed - event.start;
     const { kind, duration } = event;
@@ -142,6 +183,10 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const progress = Math.min(1, age / duration);
     const strength = ease(progress / .17) * ease((1 - progress) / .19);
     const dream = { ...event, age, progress, strength };
+    if (kind === 'bell') {
+      clock.seconds = event.start + bellTime(age);
+      dream.silence = ease((age - 51) / 3) * (1 - ease((age - 68) / 4));
+    }
     // The view from the boat and the sound from shore track the same distance.
     if (kind === 'departure') dream.offshore = ease((progress - .19) / .22) * ease((.90 - progress) / .18);
     if (kind === 'embers') dream.dew = ease((age - 61) / 15) * ease((103 - age) / 19);
