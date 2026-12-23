@@ -44,6 +44,30 @@ function weatherSignal(seconds, seed, duration = 420) {
   return mix(random(index, seed), random(index + 1, seed), ease(position - index));
 }
 
+// Slow magnetic activity biases the odds of a new pulse. A decision belongs
+// to a whole night, shared by visitors and stable across midnight and reloads.
+function magneticPulse(night) {
+  const activity = weatherSignal(night * DAY_SECONDS, 72817, EVOLUTION_SECONDS * .61);
+  const chance = .036 + .08 * activity;
+  return Math.max(0, 1 - random(night, 77513) / chance);
+}
+
+function auroraPeak(night) {
+  const previous = magneticPulse(night - 1);
+  const echo = previous > .90;
+  const start = echo ? night - 1 : night;
+  const pulse = echo ? previous : magneticPulse(night);
+  // Require a quiet lead-in. Only a powerful pulse can linger for a second,
+  // fainter night, and that afterglow cannot trigger another one.
+  if (!pulse || magneticPulse(start - 1) || magneticPulse(start - 2)) return 0;
+  if (echo) return .29 + .09 * random(night, 82129);
+  // After weather and other sky events, about 6% of nights show ordinary
+  // light and 1% cross the storm threshold (a rendered peak above 0.5).
+  const storm = .61;
+  return pulse > storm ? .88 + .12 * smooth(storm, 1, pulse)
+    : .38 + .11 * smooth(0, storm, pulse);
+}
+
 function weatherAt(seconds) {
   const character = weatherSignal(seconds, 75139, EVOLUTION_SECONDS * 1.37);
   const coverage = clamp(.035 + weatherSignal(seconds, 19870921) ** 1.85 * .84 + (character - .5) * .12, .025, .94);
@@ -184,11 +208,11 @@ export function sampleWorld(now = Date.now()) {
   const houseLight = (1 - smooth(lampThreshold - .05, lampThreshold + .05, altitude)) * (.78 + weatherSignal(seconds, 98231, 310) * .22);
   const encounter = nightEncounter(days, nightIndex);
   const wonderStrength = encounter.strength * night * (1 - smooth(.54, .93, coverage)) * (1 - smooth(.28, .64, fog));
-  const activity = weatherSignal(seconds, 72817, EVOLUTION_SECONDS * .61);
+  const activity = night > 0 ? auroraPeak(nightIndex) : 0;
   const nightTime = days - nightIndex;
   const substorm = smooth(-.25, -.035, nightTime) * (1 - smooth(.045, .25, nightTime));
   const competingLight = smooth(.05, .65, wonderStrength) * (encounter.kind === 3 ? .78 : encounter.kind === 2 ? .55 : .25);
-  const aurora = night * smooth(.63, .88, activity) * (1 - coverage * .72) * (1 - fog * .85)
+  const aurora = night * activity * (1 - coverage * .72) * (1 - fog * .85)
     * (.32 + substorm * .68) * (1 - competingLight);
   const nightCloud = smooth(-.28, -.20, altitude) * (1 - smooth(-.12, -.09, altitude))
     * smooth(.55, .82, character) * (1 - coverage * .8);

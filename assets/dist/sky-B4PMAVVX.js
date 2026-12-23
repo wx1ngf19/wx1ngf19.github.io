@@ -1,4 +1,4 @@
-import{A as s,E as l,G as i,I as c,p as t,r as a,y as r}from"./chunk-IDGQS4FI.js";import"./chunk-VPDABU2K.js";import"./chunk-E4WZG4A3.js";import{e}from"./chunk-BK5L6QP5.js";var n=`
+import{A as s,E as l,G as i,I as c,p as t,r as a,y as r}from"./chunk-3YQZA6VU.js";import"./chunk-HEDIYJDK.js";import"./chunk-RARHAX2Z.js";import{e}from"./chunk-D26NVDSV.js";var n=`
 // Inverse stereographic panorama, paired with projectSun. Its rational form
 // needs no per-pixel trigonometry. Coordinates are right/up/forward here.
 vec3 viewRay(vec2 p) {

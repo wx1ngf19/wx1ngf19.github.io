@@ -1,4 +1,4 @@
-import{a as s,b as i}from"./chunk-E4WZG4A3.js";import{f as a}from"./chunk-BK5L6QP5.js";var t=.643;function d(o,e,r){o.ratio=t;let n=Math.min(.438,.49*e+.098),l=1+.055*r*Math.sin(.146*o.t);return[(.087*e+(.5-o.seed)*.083*Math.min(e,1))*a(.45,1,e),.61,n*l,0]}var h=`
+import{a as s,b as i}from"./chunk-RARHAX2Z.js";import{f as a}from"./chunk-D26NVDSV.js";var t=.643;function d(o,e,r){o.ratio=t;let n=Math.min(.438,.49*e+.098),l=1+.055*r*Math.sin(.146*o.t);return[(.087*e+(.5-o.seed)*.083*Math.min(e,1))*a(.45,1,e),.61,n*l,0]}var h=`
 vec3 repeatedSky(vec3 skyColor, vec2 p, float aspect) {
   float fold = uOmen.y;
   if (fold<.001) return skyColor;
