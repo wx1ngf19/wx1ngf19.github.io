@@ -3,7 +3,7 @@ import { entries } from '../../world/anomalies.js?v=reverie-4';
 
 // Project the surface back through the tidal stretch before sampling the
 // crust. Each piece keeps its own geology when the plates pull apart.
-export const rocheSource = `
+export default `
 vec3 rocheSky(vec3 skyColor, vec2 p, float aspect) {
   float t = uDream.w, visible = uOmen.y, split = uOmen.z, age = uOmen.w;
   float stress = uFocus.w;

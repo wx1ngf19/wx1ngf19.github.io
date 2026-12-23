@@ -71,9 +71,10 @@ async function initializeOrb() {
   try {
     const context = canvas.getContext('2d');
     if (!context) return;
-    const response = await fetch(new URL('../../assets/data/earth.json?v=atlas-2', import.meta.url));
+    const points = document.querySelector('script[data-orb]')?.dataset.orb;
+    const response = await fetch(points || new URL('../../assets/data/earth.json?v=atlas-2', import.meta.url));
     if (!response.ok) return;
-    const land = (await response.json()).filter((_, index) => index % 3 === 0).map(([longitude, latitude]) => {
+    const land = (await response.json()).filter((_, index) => points || index % 3 === 0).map(([longitude, latitude]) => {
       const lon = longitude * Math.PI / 180, lat = latitude * Math.PI / 180;
       return [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
     });
@@ -133,4 +134,4 @@ reduced.addEventListener('change', () => {
   paint(elapsed);
   wake();
 });
-void initializeOrb();
+requestAnimationFrame(() => { void initializeOrb(); });

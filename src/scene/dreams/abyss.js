@@ -2,7 +2,7 @@ import { SEA_LEVEL, smooth } from '../../world/time.js?v=reverie-27';
 
 // p.y measures projected distance *below* the moving horizon. The foamy
 // shoreline crosses the shallows first on the way out, last on the way in.
-export const abyssSource = `
+export default `
 vec3 drawdown(vec3 sea, vec2 p, float aspect) {
   float t = uDream.w, ebb = uOmen.y, openPit = uOmen.z, strike = uOmen.w;
   float surge = uGaze.y;

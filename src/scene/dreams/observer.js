@@ -40,8 +40,7 @@ export function createGaze() {
 
 // Draw the limb after the moon and before local cloud. A few red fibres
 // catch the light inside a much larger patch of optically empty sky.
-export const observerSource = `
-uniform vec2 uGaze;
+export default `
 vec3 observerSky(vec3 skyColor, vec2 p) {
   vec2 q = (p - uFocus.xy) / uFocus.z;
   float r = length(q);

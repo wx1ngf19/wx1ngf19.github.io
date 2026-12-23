@@ -37,7 +37,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float fineSlope = cos(fineAngle);
   vec2 capillary = vec2(skin.x * 14.2, skin.y * 9.7 + small * 0.37);
   float fleck = noise(capillary + uWaves.zw * 0.73);
-  float facets = noise(vec2(skin.x * 36.0 + fineSlope, skin.y * 26.0 + 2.8 * grain)
+  float facets = uDetail < .60 ? .5 : noise(vec2(skin.x * 36.0 + fineSlope, skin.y * 26.0 + 2.8 * grain)
     + 1.35 * uWaves.xy);
   float chop = (small * 0.55 + (fleck - 0.5) * 1.12 + (facets - 0.5) * detail * 0.79) * nearWater;
   float slope = (0.65 * longSlope + 0.35 * crossSlope) * amplitude
@@ -65,7 +65,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     vec2 blur = vec2((grain - 0.5) * (0.008 + depth * 0.036) / max(aspect, 0.35),
       (broad - 0.5) * (0.008 + depth * 0.075)) * roughness;
     vec3 reflectionA = texture2D(uSkyReflection, reflectedUV).rgb;
-    vec3 reflectionB = texture2D(uSkyReflection, clamp(reflectedUV + blur,
+    vec3 reflectionB = uDetail < .60 ? reflectionA : texture2D(uSkyReflection, clamp(reflectedUV + blur,
       vec2(0.002, skyFloor), vec2(0.998, 0.985))).rgb;
     vec3 reflected = mix(reflectionA, reflectionB, 0.34 + roughness * 0.20);
     float grazing = exp(-depth * 18.0);
@@ -159,6 +159,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float mist = 1.0 - exp(-(uWeather.y * 4.0 + uClimate.w * 1.3 + remoteRain * 0.65) * exp(-depth * 11.0));
   color = mix(color, mix(vec3(0.07, 0.10, 0.13), vec3(0.60, 0.70, 0.72), day), mist);
   color += mix(vec3(0.040, 0.072, 0.092), vec3(0.15, 0.26, 0.29), day) * exp(-depth * 90.0) * 0.70;
+#ifdef EFFECT_transit
   if (uOmen.x == 1.0) {
     float shadow = uOmen.y * smoothstep(-0.5, 0.1, screenPosition.x + 0.7 * depth - 1.0 + uOmen.y);
     color *= 1.0 - shadow * vec3(0.85, 0.83, 0.80);
@@ -166,32 +167,49 @@ vec3 ocean(vec2 p, float aspect, float depth) {
     float path = exp(-square((p.x - target) / (0.022 + 0.53 * depth)));
     color += vec3(0.63, 0.79, 0.83) * uOmen.z * path * (0.19 + crest + fine + 0.58 * glitter);
   }
+#endif
+#ifdef EFFECT_observer
   if (uOmen.x == 2.0) {
     float x = p.x - uFocus.x - uGaze.x * uFocus.z + depth * (slope * 0.32 + chop * 0.57);
     color += vec3(0.73, 0.12, 0.032) * uOmen.z * exp(-square(x / (0.027 + depth * 0.80)))
       * (crest + fine + glitter + 0.05) * smoothstep(0.0, 0.038, depth);
   }
+#endif
+#ifdef EFFECT_roche
   if (uOmen.x == 5.0) {
     float x = p.x - uFocus.x * .41 + depth * (.54 * slope + .79 * chop);
     float glow = exp(-square(x / (.084 + .65 * uFocus.z + depth * 1.4)));
     color += vec3(1., .225, .062) * uOmen.y * glow * (.13 + .87 * uFocus.w)
       * (.043 + .36 * fine + .62 * crest + .73 * glitter + .15 * breaker);
   }
+#endif
+#ifdef EFFECT_anchor
   if (uOmen.x == 6.) color = chainSea(color,p,depth,crest,chop,lace);
+#endif
+#ifdef EFFECT_bell
   if (uOmen.x == 8.) color = bellWater(color,p,depth,crest,fleck);
+#endif
+#ifdef EFFECT_perihelion
   if (uOmen.x == 12.) color = boilingSea(color,p,depth,chop,crest,fine,glitter);
+#endif
+#ifdef EFFECT_recursion
   if (uOmen.x == 11.) color += vec3(.29,.53,.82)*uOmen.z*(.14+.56*crest+.22*fleck);
+#endif
+#ifdef EFFECT_harvest
   if (uOmen.x == 10.) {
     float beam = exp(-square((p.x-uFocus.x+chop*depth*.39)/(.031+.46*depth)));
     color += vec3(1.,.44,.09) * uOmen.z*(1.-uFocus.w)*beam*(.13+.46*fleck+glitter);
     color += vec3(.21,.74,.94) * uOmen.w*(.023+.127*crest+.047*fleck);
   }
+#endif
   if (uAfter.y > .001) color = lingeringSea(color,p,aspect,depth,chop,crest,fleck);
+#ifdef EFFECT_pelagos
   if (uOmen.x == 7.) {
     float path = exp(-square((p.x-uFocus.w+depth*chop*.52)/(.034+depth*.53)));
     color *= 1.-vec3(.86,.57,.44)*uOmen.y;
     color += vec3(.53,.79,.75)*uOmen.w*path*(.06+crest+fine+glitter);
   }
+#endif
   return color;
 }
 `;

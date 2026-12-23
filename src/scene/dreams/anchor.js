@@ -1,7 +1,7 @@
 // Each link is a round bar swept around two straights and two semicircles.
 // Successive planes turn a quarter turn. Resolve both front depths at a
 // crossing so the far leg actually passes through the neighbouring eye.
-export const anchorSource = `
+export default `
 vec4 chainBar(vec2 p, float id, float angle) {
   if (id > .1 || abs(p.y) > .404 || abs(p.x) > .25) return vec4(-1.);
   float cs = cos(angle), sn = sin(angle);

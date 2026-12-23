@@ -2,7 +2,7 @@ import { smooth } from '../../world/time.js?v=reverie-27';
 
 // Concentric packets on a receding plane. Each strike sends a fresh
 // compression ahead of two weaker troughs. The last front stops in flight.
-export const bellSource = `
+export default `
 vec3 bellWater(vec3 color, vec2 p, float depth, float crest, float fleck) {
   float dt = uOmen.w;
   float z = .064 + depth;

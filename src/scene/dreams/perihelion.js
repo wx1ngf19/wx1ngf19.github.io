@@ -1,6 +1,6 @@
 // A close stellar surface, inspired by solar granulation, limb darkening
 // and coronal loops. The encounter's orbit and timescale are fictional.
-export const perihelionSource = `
+export default `
 float activeRegion(vec2 p, float grain) {
   float r = length(p);
   if (r>1.45) return 1.;

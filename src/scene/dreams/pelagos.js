@@ -2,7 +2,7 @@ import { smooth } from '../../world/time.js?v=reverie-27';
 
 // A second surface seen from below. Project ripples towards a vanishing
 // line, then refract the hull and the turning screw through the same field.
-export const pelagosSource = `
+export default `
 vec3 upperSea(vec3 skyColor, vec2 p, float aspect) {
   float t = uDream.w, deep = uOmen.y;
   float flow = t * (.24 + .76 * uMotion);
@@ -166,41 +166,6 @@ export function drawSchool(ctx, width, height, event, motion) {
     ctx.lineTo(1.47,.39);
     ctx.fill();
     ctx.restore();
-  }
-  ctx.restore();
-}
-
-// The closest, fastest bubbles are sparsest. Their little inverted
-// reflections keep rising for several days after the surface closes.
-export function drawBubbles(ctx, w, h, world, motion) {
-  const event = world.anomaly;
-  const wake = world.memory.wake;
-  const deep = event?.deep ?? 0;
-  const after = wake?.kind === 'pelagos' ? wake.fade : 0;
-  if (deep + after < .001) return;
-  const seconds = world.seconds * (.38 + .62*motion);
-  const size = Math.min(w,h);
-  ctx.save();
-  ctx.lineCap = 'round';
-  for (let i = 1; i <= 126; i++) {
-    const z = (i*.618034 % 1) ** 3;
-    const k = seconds * (.044 + .086*z) + i*.717;
-    const u = k - Math.floor(k);
-    const x = w * ((i*.3817 + Math.floor(k)*.137 % 1 + 1) % 1)
-      + size * (.019*Math.sin(5*u+i) + .035*u);
-    const y = h * (.792 - u*.83);
-    const r = Math.max(.75, size*(.00085 + .0053*z));
-    ctx.globalAlpha = Math.min(1,deep + (i<35 ? after*.80 : 0))
-      * smooth(0,.14,u) * (1-smooth(.9,1,u)) * (.3+.52*z);
-    ctx.strokeStyle = '#cffff8';
-    ctx.lineWidth = Math.max(.45,r*.18);
-    ctx.beginPath();
-    ctx.arc(x,y,r,3.45,5.22);
-    ctx.stroke();
-    ctx.strokeStyle = '#093a4d';
-    ctx.beginPath();
-    ctx.arc(x,y,r,.55,2.78);
-    ctx.stroke();
   }
   ctx.restore();
 }

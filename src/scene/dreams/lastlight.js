@@ -1,14 +1,4 @@
-import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
-
-export const lastLightSource = `
-vec3 newborn(vec2 q, float bloom) {
-  float r = length(q);
-  vec2 axes = abs(rotation(.19)*q);
-  float spikes = exp(-min(axes.x,axes.y)*1490. - r*15.);
-  float core = exp(-r*650.)*3. + .72*exp(-r*108.);
-  return vec3(1.,.83,.58)*(core+spikes*.94) + vec3(.3,.58,.97)*bloom*exp(-r*11.);
-}
-
+export default `
 // The extinction front eats even the reflected sky. Its near edge exposes
 // filaments for an instant before the last local light goes out.
 vec3 lastLight(vec3 color, vec2 p, float aspect) {
@@ -58,23 +48,3 @@ vec3 lastLight(vec3 color, vec2 p, float aspect) {
   return light;
 }
 `;
-
-// The last pool of firelight shrinks to a coal. Clear just the canvas
-// silhouettes, leaving the new star and its reflection free to reappear.
-export function drawBlackout(ctx, w, h, event) {
-  if (!event.dark) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.globalAlpha = event.dark;
-  if (event.kind === 'lastlight') {
-    const { fire } = shoreGeometry(w, h);
-    const r = fire.size * (6.2 - 4.8 * event.coal);
-    const light = ctx.createRadialGradient(fire.x, fire.y, 0, fire.x, fire.y, r);
-    light.addColorStop(0, `rgba(0,0,0,${event.coal})`);
-    light.addColorStop(.28, `rgba(0,0,0,${.05+.95*event.coal})`);
-    light.addColorStop(1, '#000');
-    ctx.fillStyle = light;
-  } else ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, w, h);
-  ctx.restore();
-}

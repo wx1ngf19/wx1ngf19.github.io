@@ -1,16 +1,7 @@
 // Project a moving ceiling onto the sky. The near plating, deep ribs and
 // rows of hanging equipment recede at different rates towards the horizon.
 // The search head is fixed in this coordinate system throughout its sweep.
-export const transitSource = `
-float plate(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 local = abs(fract(p) - 0.5);
-  float edge = max(local.x, local.y);
-  float value = hash(cell);
-  float bevel = smoothstep(0.435, 0.465, edge) - smoothstep(0.465, 0.48, edge);
-  return (0.25 + value * 0.75 + 0.38 * bevel) * (1.0 - smoothstep(0.466, 0.493, edge));
-}
-
+export default `
 vec3 transitSky(vec3 skyColor, vec2 p, float aspect) {
   float t = uDream.w, shadow = uOmen.y;
   vec2 mount = uFocus.xy;

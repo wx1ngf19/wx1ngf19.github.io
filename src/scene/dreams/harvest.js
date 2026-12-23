@@ -1,21 +1,4 @@
-import { smooth } from '../../world/time.js?v=reverie-27';
-
-// A single missing cell follows the same bearing in the procedural band
-// and the much brighter point-star catalogue on the foreground canvas.
-export function cellTransmission(scar, x, y, w, h) {
-  if (!scar?.[3]) return 1;
-  const dx = Math.abs((x-w*.5)/h-scar[0]), dy = Math.abs(1-y/h-scar[1]);
-  const r = Math.max(dy, .8660254*dx+.5*dy)/scar[2];
-  return 1 - scar[3]*(1-smooth(.97,1.07,r));
-}
-
-export const harvestSource = `
-uniform vec4 uScar;
-
-float hexRadius(vec2 p) {
-  p = abs(p);
-  return max(p.y,dot(p,vec2(.8660254,.5)));
-}
+export default `
 vec2 collectorCell(vec2 p) {
   vec2 period = vec2(1.73205,1.);
   vec2 a = mod(p,period)-.5*period;

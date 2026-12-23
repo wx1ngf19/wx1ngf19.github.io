@@ -111,7 +111,7 @@ export function projectEclipse(world, aspect) {
 }
 
 export function sampleWorld(now = Date.now()) {
-  const { seconds, dream, bearing: starBearing, memory: traces } = dreamClock((now - WORLD_EPOCH) / 1000);
+  const { seconds, dream, upcoming, bearing: starBearing, memory: traces } = dreamClock((now - WORLD_EPOCH) / 1000);
   const days = seconds / DAY_SECONDS;
   const phase = mod(days, 1);
   const hourAngle = (phase - .5) * TAU;
@@ -200,7 +200,7 @@ export function sampleWorld(now = Date.now()) {
   const cloudShape = weatherSignal(seconds, 23719, EVOLUTION_SECONDS * .63);
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   const world = {
-    seconds, phase, dream, memory: traces, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
+    seconds, phase, dream, upcoming, memory: traces, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
     moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
     starLight: Math.max(night, eclipse.totality * .5),

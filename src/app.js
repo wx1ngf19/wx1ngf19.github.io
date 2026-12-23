@@ -1,3 +1,5 @@
+import './atlas/portal.js?v=atlas-3';
+import './analytics/visit.js?v=atlas-9';
 import { createUniverse } from './scene/renderer.js?v=reverie-33';
 import { createSoundtrack } from './audio/player.js?v=reverie-31';
 
@@ -187,3 +189,18 @@ window.addEventListener('reverie:atlas', event => {
   if (atlasOpen) resetPointer();
 });
 if (atlasOpen) universe.setActive(false);
+
+// Cache only the immutable build. The live clock and visit API always stay live.
+if ('serviceWorker' in navigator && document.querySelector('script[data-history]')) {
+  window.addEventListener('load', () => {
+    const sw = navigator.serviceWorker;
+    const first = !sw.controller;
+    sw.register('./sw.js').then(async () => {
+      if (!first) return;
+      const { active } = await sw.ready;
+      const urls = performance.getEntriesByType('resource').map(entry => entry.name)
+        .filter(name => name.includes('/assets/dist/'));
+      active?.postMessage({ type: 'reverie:warm', urls });
+    }).catch(() => {});
+  }, { once: true });
+}

@@ -9,21 +9,13 @@ import { echoSource } from './dreams/echoes.js?v=reverie-5';
 import { oceanSource } from './ocean.js?v=reverie-11';
 import { tideSource } from './dreams/tides.js?v=reverie-6';
 import { firmamentSource } from './dreams/firmament.js?v=reverie-5';
-import { transitSource } from './dreams/transit.js?v=reverie-1';
-import { observerSource } from './dreams/observer.js?v=reverie-4';
-import { gravitySource } from './dreams/gravity.js?v=reverie-4';
-import { abyssSource } from './dreams/abyss.js?v=reverie-3';
-import { rocheSource } from './dreams/roche.js?v=reverie-3';
-import { anchorSource } from './dreams/anchor.js?v=reverie-1';
-import { pelagosSource } from './dreams/pelagos.js?v=reverie-2';
-import { bellSource } from './dreams/bell.js?v=reverie-2';
 import { aftermathSource } from './dreams/aftermath.js?v=reverie-2';
-import { lastLightSource } from './dreams/lastlight.js?v=reverie-1';
-import { harvestSource } from './dreams/harvest.js?v=reverie-1';
-import { perihelionSource } from './dreams/perihelion.js?v=reverie-1';
-import { recursionSource } from './dreams/recursion.js?v=reverie-1';
 
-export const fragmentSource = `
+// Each program includes the common coast, all residual traces and at most
+// one current encounter. Inactive passes never reach the shader compiler.
+export function fragmentSource(kind, effect = '') {
+  return `
+#define EFFECT_${kind}
 precision highp float;
 varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
@@ -40,6 +32,8 @@ uniform vec4 uRainFront;
 uniform vec4 uSolarView, uSea;
 uniform vec4 uDream, uWhale, uFable;
 uniform vec4 uOmen, uFocus;
+uniform vec2 uGaze;
+uniform float uDetail;
 uniform float uStorySeed;
 
 float hash(vec2 p) {
@@ -156,19 +150,18 @@ ${cometSource}
 ${weatherSource}
 ${atmosphereSource}
 ${echoSource}
-${transitSource}
-${observerSource}
-${gravitySource}
-${abyssSource}
-${rocheSource}
-${anchorSource}
-${pelagosSource}
-${bellSource}
-${lastLightSource}
-${harvestSource}
-${perihelionSource}
-${recursionSource}
 ${aftermathSource}
+#if defined(EFFECT_transit) || defined(EFFECT_pelagos)
+float plate(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 local = abs(fract(p) - 0.5);
+  float edge = max(local.x, local.y);
+  float value = hash(cell);
+  float bevel = smoothstep(0.435, 0.465, edge) - smoothstep(0.465, 0.48, edge);
+  return (0.25 + value * 0.75 + 0.38 * bevel) * (1.0 - smoothstep(0.466, 0.493, edge));
+}
+#endif
+${effect}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);
@@ -263,13 +256,19 @@ vec3 sky(vec2 p, float aspect) {
   }
   color += lunarHalo(p, moon) * (1.0 - smoothstep(0.0, 0.01, uEclipse.w));
   if (uRings.x > 0.001) color = homeRings(color, p, aspect);
+#ifdef EFFECT_observer
   if (uOmen.x == 2.0) color = observerSky(color, p);
+#endif
+#ifdef EFFECT_roche
   if (uOmen.x == 5.0) color = rocheSky(color, p, aspect);
+#endif
+#ifdef EFFECT_harvest
   if (uOmen.x == 10. && uDream.w < 110.) color = harvestSky(color, p, aspect);
+#endif
 
   vec2 highCloud = vec2(0.0);
   if (day > 0.005 || dusk > 0.005) {
-    highCloud = highCloudLayer(p, h);
+    if (uDetail > .4) highCloud = highCloudLayer(p, h);
     vec3 highColor = mix(vec3(0.77, 0.85, 0.88), vec3(0.98, 0.95, 0.86), exp(-sunDistance * 3.5));
     float lastLight = afterglow * smoothstep(-0.25, -0.105, uSun.z)
       * (0.48 + 0.52 * towardSun);
@@ -286,7 +285,7 @@ vec3 sky(vec2 p, float aspect) {
   }
   vec2 cloudUV = lowCloudCoordinates(p, h);
   float body = fbm(cloudUV);
-  float detail = noise(cloudUV * 3.0);
+  float detail = uDetail < .45 ? .5 : noise(cloudUV * 3.0);
   float threshold = 0.76 - uWeather.x * 0.50;
   float clouds = smoothstep(threshold, threshold + uCloudForm.z, body + detail * 0.1) * smoothstep(0.0, 0.055, h);
   if (uWhale.w > 0.001) {
@@ -297,7 +296,9 @@ vec3 sky(vec2 p, float aspect) {
   }
   vec3 cloudColor = vec3(0.0);
   if (clouds > 0.0001) cloudColor = cloudLight(cloudUV, p, body, detail, sunDistance, tint);
+#ifdef EFFECT_roche
   if (uOmen.x == 5.0) cloudColor += vec3(.46,.12,.045) * uOmen.y * uFocus.w * (.26 + detail);
+#endif
   if (uFable.x > 0.001) {
     cloudColor += vec3(0.13, 0.025, 0.19) * uFable.x * exp(-square((p.y - 0.59) * 5.8));
   }
@@ -305,25 +306,41 @@ vec3 sky(vec2 p, float aspect) {
   cloudColor += vec3(0.40, 0.45, 0.57) * cloudFlash;
   color = mix(color, cloudColor, clouds * 0.95);
   color *= 1.0 - uWeather.x * day * 0.10;
+#ifdef EFFECT_transit
   if (uOmen.x == 1.0) color = transitSky(color, p, aspect);
+#endif
+#ifdef EFFECT_anchor
   if (uOmen.x == 6.0) color = chainSky(color, p);
+#endif
+#ifdef EFFECT_pelagos
   if (uOmen.x == 7.0) color = upperSea(color, p, aspect);
+#endif
 
   // Opaque rock blocks the solar/lunar disks; aerial perspective lightens its
   // own colour instead of mixing the background sun through its surface.
   color = remoteRain(color, p, aspect);
   if (uPhenomena.w > 0.001) color += primaryRainbow(p, aspect) * (1.0 - clouds * 0.5);
+#ifdef EFFECT_perihelion
   if (uOmen.x == 12.) color = stellarDawn(color,p);
+#endif
+#ifdef EFFECT_recursion
   if (uOmen.x == 11.) color = repeatedSky(color,p,aspect);
+#endif
   float land = headlandMask(p);
   vec3 mountain = mix(vec3(0.012, 0.027, 0.039), vec3(0.30, 0.45, 0.47), day);
   mountain += vec3(0.012, 0.019, 0.024) * uMoonlight;
   vec3 aerial = mix(vec3(0.028, 0.049, 0.066), vec3(0.47, 0.60, 0.63), day);
   aerial += tint * sunset * towardSun * 0.13;
   mountain = mix(mountain, aerial, 0.22 + uWeather.y * 0.30);
+#ifdef EFFECT_anchor
   if (uOmen.x == 6.) mountain *= 1.-.56*uOmen.y;
+#endif
+#ifdef EFFECT_pelagos
   if (uOmen.x == 7.) mountain *= 1.-vec3(.95,.84,.76)*uOmen.y;
+#endif
+#ifdef EFFECT_perihelion
   if (uOmen.x == 12.) mountain = mix(mountain,vec3(.143,.021,.018),uOmen.y);
+#endif
   color = mix(color, mountain, land);
   float mist = 1.0 - exp(-uWeather.y * 5.0 * exp(-h * 8.0) * (0.75 + detail * 0.25));
   vec3 mistColor = mix(vec3(0.075, 0.105, 0.13), vec3(0.64, 0.72, 0.73), day);
@@ -343,7 +360,10 @@ void main() {
   }
   vec3 color;
   float tilt = uOmen.x == 4.0 && uPass < .5 ? uFocus.x : 0.0;
-  float swell = uOmen.x == 5.0 && uPass < .5 ? rocheLift(p.x, aspect) : 0.;
+  float swell = 0.;
+#ifdef EFFECT_roche
+  if (uPass < .5) swell = rocheLift(p.x, aspect);
+#endif
   float crestY = horizon + swell;
   if (uv.y >= crestY + tilt) {
     p.y -= tilt;
@@ -371,14 +391,27 @@ void main() {
   }
   if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
   if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
+#ifdef EFFECT_gravity
   if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
+#endif
+#ifdef EFFECT_abyss
   if (uOmen.x == 4.0 && uPass < 0.5) color = drawdown(color, vec2(p.x, horizon + tilt - uv.y), aspect);
+#endif
+#ifdef EFFECT_roche
   if (uOmen.x == 5.0) color += vec3(.23,.124,.072) * uGaze.y;
+#endif
+#ifdef EFFECT_lastlight
   if (uOmen.x == 9.) color = lastLight(color,p,aspect);
+#endif
+#ifdef EFFECT_recursion
   if (uOmen.x == 11.) color *= 1.-uOmen.w;
+#endif
+#ifdef EFFECT_perihelion
   if (uOmen.x == 12. && uOmen.w>.001) color = steamVeil(color,p);
+#endif
   float edge = square((uv.x - 0.5) * 1.35);
   color *= 1.0 - edge * 0.26;
   gl_FragColor = vec4(color, 1.0);
 }
 `;
+}

@@ -1,28 +1,5 @@
-import { basin, STEPS, mix } from '../../world/basin.js?v=reverie-5';
-import { evolve, traceLight } from '../../world/traces.js?v=reverie-5';
-import { flank } from './ridge.js?v=reverie-9';
+import { traceLight } from '../../world/traces.js?v=reverie-5';
 import { shoalStrength } from './shoal.js?v=reverie-7';
-
-// A single strip is shared by the sky pass, its reflection and the sea.
-// RG hold the two evolved currents, B the sand, A the old basalt profile.
-function strip(night, rule) {
-  const count = 128;
-  const data = new Uint8ClampedArray(count * 4);
-  const dusk = night * STEPS - STEPS / 2;
-  let contact = dusk;
-  while (contact > dusk - 8 * STEPS && basin.weather(contact).ridge < .99) contact--;
-  const bed = basin.atStep(contact);
-  const sand = basin.atStep(dusk).a.sand;
-  for (let i = 0; i < count; i++) {
-    const u = i / (count - 1);
-    const x = u * (sand.length - 1), j = Math.min(Math.floor(x), sand.length - 2);
-    data[4 * i] = 127.5 * (1 + rule.curve(u));
-    data[4 * i + 1] = 127.5 * (1 + rule.branch(u));
-    data[4 * i + 2] = 127.5 + 310 * mix(sand[j], sand[j + 1], x - j);
-    data[4 * i + 3] = -flank(-182 + 342 * u, bed) * 4;
-  }
-  return new Uint8Array(data.buffer);
-}
 
 export function createEchoes(gl, program) {
   const memory = gl.createTexture();
@@ -38,19 +15,20 @@ export function createEchoes(gl, program) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.uniform1i(texture, 1);
   gl.activeTexture(gl.TEXTURE0);
-  let lastNight, rule;
+  let lastNight;
   return {
     update(world, aspect) {
-      const night = world.celestial.nightIndex;
+      const rule = world.archive;
+      const { night, pixels } = rule;
+      // The departing program may have released the previous texture.
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, memory);
       if (lastNight !== night) {
-        rule = evolve(night);
         gl.uniform1f(curl, rule.curl);
-        const pixels = strip(night, rule);
-        gl.activeTexture(gl.TEXTURE1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, pixels.length / 4, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-        gl.activeTexture(gl.TEXTURE0);
         lastNight = night;
       }
+      gl.activeTexture(gl.TEXTURE0);
       const intensity = traceLight(world);
       intensity[0] *= 1 - .87 * shoalStrength(world);
       gl.uniform4f(light, ...intensity);

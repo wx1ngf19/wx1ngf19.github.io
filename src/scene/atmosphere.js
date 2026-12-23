@@ -175,7 +175,7 @@ export function drawRain(ctx, width, height, world, motion = 1) {
   // rescaling elapsed time, so it can't suddenly teleport the rain.
   for (let layer = 0; layer < 3 && wet > .001; layer++) {
     const depth = .41 + .31 * layer;
-    const count = Math.round((96 - layer * 32) * density);
+    const count = Math.round((96 - layer * 32) * density * (.38 + .62 * (world.detail ?? 1)));
     ctx.lineWidth = .43 + .24 * layer;
     ctx.globalAlpha = light * wet * (.44 + .56 * density) * (.54 + .38 * depth) * (.4 + .6 * speed);
     ctx.beginPath();

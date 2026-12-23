@@ -7,7 +7,7 @@ import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-8';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
 import { drawStrand } from './strand.js?v=reverie-5';
 import { sampleWind, smooth } from '../world/time.js?v=reverie-27';
-import { drawDebris } from './dreams/gravity.js?v=reverie-4';
+import { drawDebris } from './dreams/flotsam.js';
 
 const TAU = Math.PI * 2;
 

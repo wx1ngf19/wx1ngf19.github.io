@@ -1,27 +1,25 @@
 import { anomalyAt, applyLocalWeather } from '../../world/anomalies.js?v=reverie-4';
 import { smooth, projectSun } from '../../world/time.js?v=reverie-27';
 import { cabinLayout } from '../camp.js?v=reverie-31';
-import { createGaze } from './observer.js?v=reverie-4';
-import { recursionPose } from './recursion.js?v=reverie-1';
 
 export function createAnomalies(root) {
-  const eye = createGaze();
+  let eye;
   let current = null;
   function pauseOrb(value) {
     if (value !== root.hasAttribute('data-observed')) root.toggleAttribute('data-observed', value);
   }
   return {
-    clear() { current = null; eye.reset(); pauseOrb(false); },
+    clear() { current = null; eye?.reset(); pauseOrb(false); },
     point(x, y) {
       if (current?.kind === 'observer') eye.point(current.t, x, y);
     },
-    prepare(world, width, height, motion) {
-      const event = anomalyAt(world.dream);
+    prepare(world, width, height, motion, effect) {
+      const event = effect ? anomalyAt(world.dream) : null;
       const aspect = width / height;
       const yaw = world.galaxyAngle * motion + world.cosmos[0];
       world.scar = [.153 * Math.cos(1 + yaw) * Math.min(1, aspect), .46 + .158 * Math.sin(1 + yaw),
         Math.min(.038, .053 * aspect), world.memory.scar];
-      if (current?.kind === 'observer' && current.start !== world.dream?.start) eye.reset();
+      if (current?.kind === 'observer' && current.start !== world.dream?.start) eye?.reset();
       current = event;
       pauseOrb((event?.kind === 'observer' && event.still > .81) || event?.hold > .98);
       if (!event) return;
@@ -53,7 +51,7 @@ export function createAnomalies(root) {
         world.starLight *= 1 - Math.max(.91 * event.lattice, event.fleet);
       } else if (kind === 'recursion') {
         event.uniform = [11, event.fold, event.flash * motion, event.dark];
-        event.pose = recursionPose(event, aspect, motion);
+        event.pose = effect.recursionPose(event, aspect, motion);
         world.starLight *= 1 - event.fold;
         world.lightning += event.flash * motion * .65;
         world.wetness = Math.max(world.wetness, event.rain);
@@ -122,6 +120,7 @@ export function createAnomalies(root) {
         event.uniform = [1, event.shadow, event.beam, strength];
         event.pose = [(origin - width / 2) / height, 1 - event.focus[1] / height, (target - width / 2) / height, 0];
       } else if (kind === 'observer') {
+        eye ??= effect.createGaze();
         const { cx, cy, radius, gaze } = eye.pose(event, aspect, motion);
         event.pose = [cx, cy, radius, event.near];
         event.gaze = gaze;

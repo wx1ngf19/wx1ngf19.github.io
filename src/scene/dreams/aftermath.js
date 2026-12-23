@@ -1,3 +1,6 @@
+import { smooth } from '../../world/time.js?v=reverie-27';
+import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
+
 // Residual wakes use the original bearing, seed and age, including on a
 // first visit after the encounter. Glass bubbles and stranded timbers
 // live on the foreground canvas, the other traces in the reflected sky.
@@ -16,6 +19,20 @@ export function wakeState(world) {
 
 export const aftermathSource = `
 uniform vec4 uAfter;
+uniform vec4 uScar;
+
+float hexRadius(vec2 p) {
+  p = abs(p);
+  return max(p.y,dot(p,vec2(.8660254,.5)));
+}
+
+vec3 newborn(vec2 q, float bloom) {
+  float r = length(q);
+  vec2 axes = abs(rotation(.19)*q);
+  float spikes = exp(-min(axes.x,axes.y)*1490. - r*15.);
+  float core = exp(-r*650.)*3. + .72*exp(-r*108.);
+  return vec3(1.,.83,.58)*(core+spikes*.94) + vec3(.3,.58,.97)*bloom*exp(-r*11.);
+}
 
 vec3 lingeringSky(vec2 p, float aspect, float night) {
   float seed = uAfter.z, age = uAfter.w;
@@ -91,3 +108,67 @@ vec3 lingeringSea(vec3 color, vec2 p, float aspect, float depth, float chop, flo
   return color*(1.-.61*turn*storm)+storm*foam*(.59*churn+seam*(.075+.16*fleck+.35*crest));
 }
 `;
+
+// The closest, fastest bubbles are sparsest. Their little inverted
+// reflections keep rising for several days after the surface closes.
+export function drawBubbles(ctx, w, h, world, motion) {
+  const event = world.anomaly;
+  const wake = world.memory.wake;
+  const deep = event?.deep ?? 0;
+  const after = wake?.kind === 'pelagos' ? wake.fade : 0;
+  if (deep + after < .001) return;
+  const seconds = world.seconds * (.38 + .62*motion);
+  const size = Math.min(w,h);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 1; i <= 126; i++) {
+    const z = (i*.618034 % 1) ** 3;
+    const k = seconds * (.044 + .086*z) + i*.717;
+    const u = k - Math.floor(k);
+    const x = w * ((i*.3817 + Math.floor(k)*.137 % 1 + 1) % 1)
+      + size * (.019*Math.sin(5*u+i) + .035*u);
+    const y = h * (.792 - u*.83);
+    const r = Math.max(.75, size*(.00085 + .0053*z));
+    ctx.globalAlpha = Math.min(1,deep + (i<35 ? after*.80 : 0))
+      * smooth(0,.14,u) * (1-smooth(.9,1,u)) * (.3+.52*z);
+    ctx.strokeStyle = '#cffff8';
+    ctx.lineWidth = Math.max(.45,r*.18);
+    ctx.beginPath();
+    ctx.arc(x,y,r,3.45,5.22);
+    ctx.stroke();
+    ctx.strokeStyle = '#093a4d';
+    ctx.beginPath();
+    ctx.arc(x,y,r,.55,2.78);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The last pool of firelight shrinks to a coal. Clear just the canvas
+// silhouettes, leaving the new star and its reflection free to reappear.
+export function drawBlackout(ctx, w, h, event) {
+  if (!event.dark) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalAlpha = event.dark;
+  if (event.kind === 'lastlight') {
+    const { fire } = shoreGeometry(w, h);
+    const r = fire.size * (6.2 - 4.8 * event.coal);
+    const light = ctx.createRadialGradient(fire.x, fire.y, 0, fire.x, fire.y, r);
+    light.addColorStop(0, `rgba(0,0,0,${event.coal})`);
+    light.addColorStop(.28, `rgba(0,0,0,${.05+.95*event.coal})`);
+    light.addColorStop(1, '#000');
+    ctx.fillStyle = light;
+  } else ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+// A single missing cell follows the same bearing in the procedural band
+// and the much brighter point-star catalogue on the foreground canvas.
+export function cellTransmission(scar, x, y, w, h) {
+  if (!scar?.[3]) return 1;
+  const dx = Math.abs((x-w*.5)/h-scar[0]), dy = Math.abs(1-y/h-scar[1]);
+  const r = Math.max(dy, .8660254*dx+.5*dy)/scar[2];
+  return 1 - scar[3]*(1-smooth(.97,1.07,r));
+}

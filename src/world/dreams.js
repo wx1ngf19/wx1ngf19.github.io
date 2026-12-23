@@ -183,7 +183,9 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const turn = ease(((elapsed - migration.start) / migration.duration - .42) / .16);
     const bearing = (index % 8 + turn) * Math.PI / 4;
     const event = calendar.get(night);
-    const clock = { seconds: elapsed, bearing, dream: null, memory: remember(elapsed) };
+    const until = traces.event.start - elapsed;
+    const upcoming = until > 0 && until <= 120 ? traces.event.kind : null;
+    const clock = { seconds: elapsed, bearing, dream: null, memory: remember(elapsed), upcoming };
     // A faint time reversal at the same hour on later days. Stay clear of
     // other stories and of both ends of the calendar day.
     if (clock.memory.wake?.kind === 'bell') {

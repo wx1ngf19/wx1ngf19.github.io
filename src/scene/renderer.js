@@ -1,10 +1,12 @@
-import { basin } from '../world/basin.js?v=reverie-5';
+import { createHistory } from '../world/history.js';
+import { createPreview } from './preview.js';
+import { createQuality } from './quality.js';
+import { createPrograms, compile, vertexSource } from './programs.js';
 import { createEchoes } from './dreams/echoes.js?v=reverie-5';
 import { drawCamp } from './camp.js?v=reverie-31';
 import { seaForcing } from './sea-state.js?v=reverie-6';
 import { drawBirds, drawLife } from './fauna.js?v=reverie-29';
 import { drawRain } from './atmosphere.js?v=reverie-30';
-import { fragmentSource } from './sky.js?v=reverie-31';
 import { rainFront } from '../world/rainfront.js?v=reverie-5';
 import { ringState, ringTransmission, drawRingShadow } from './dreams/rings.js?v=reverie-6';
 import { cometAt, drawComet } from './dreams/comet.js?v=reverie-5';
@@ -27,62 +29,11 @@ import { drawTimeSteps } from './dreams/steps.js?v=reverie-5';
 import { drawInside, drawLantern, projections } from './dreams/inside.js?v=reverie-6';
 import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-9';
 import { createAnomalies, stellarMask } from './dreams/anomalies.js?v=reverie-4';
-import { drawTransit } from './dreams/transit.js?v=reverie-1';
-import { drawFreefall, drawImpact } from './dreams/gravity.js?v=reverie-4';
-import { drawAbyss } from './dreams/abyss.js?v=reverie-3';
-import { drawRoche } from './dreams/roche.js?v=reverie-3';
-import { drawSpindrift } from './dreams/anchor.js?v=reverie-1';
-import { drawBubbles, drawSchool, drawSounding } from './dreams/pelagos.js?v=reverie-2';
-import { createBellLens, drawStillRain } from './dreams/bell.js?v=reverie-2';
-import { wakeState } from './dreams/aftermath.js?v=reverie-2';
-import { cellTransmission } from './dreams/harvest.js?v=reverie-1';
-import { drawBlackout } from './dreams/lastlight.js?v=reverie-1';
-import { createRecursion } from './dreams/recursion.js?v=reverie-1';
+import { wakeState, drawBlackout, cellTransmission, drawBubbles } from './dreams/aftermath.js?v=reverie-2';
+import { createRecursion } from './dreams/windows.js';
 
-const vertexSource = `
-  attribute vec2 aPosition;
-  varying vec2 vUv;
-  void main() {
-    vUv = aPosition * 0.5 + 0.5;
-    gl_Position = vec4(aPosition, 0.0, 1.0);
-  }
-`;
-
-
-function makeRenderer(canvas) {
-  const gl = canvas.getContext('webgl', {
-    alpha: false,
-    antialias: false,
-    depth: false,
-    stencil: false,
-    powerPreference: 'low-power',
-    preserveDrawingBuffer: false,
-  });
-  if (!gl) return null;
-
-  function compile(type, source) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const message = gl.getShaderInfoLog(shader);
-      gl.deleteShader(shader);
-      throw new Error(message || 'The sky could not be rendered.');
-    }
-    return shader;
-  }
-
-  const vertex = compile(gl.VERTEX_SHADER, vertexSource);
-  const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
-  const program = gl.createProgram();
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(gl.getProgramInfoLog(program) || 'The sky could not be linked.');
-  }
+function createPass(gl, program, effect, quality) {
+  const canvas = gl.canvas;
   gl.useProgram(program);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -93,7 +44,7 @@ function makeRenderer(canvas) {
   const uniforms = Object.fromEntries([
     'uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight',
     'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand',
-    'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion',
+    'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uDetail',
     'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason',
     'uSolarView', 'uStory', 'uRainbow', 'uRainFront', 'uRings', 'uComet', 'uPass',
     'uReflectionReady', 'uReflectionTexelY', 'uSkyReflection', 'uOmen', 'uFocus', 'uGaze', 'uAfter', 'uScar',
@@ -104,15 +55,11 @@ function makeRenderer(canvas) {
   const waterSources = gl.getUniformLocation(program, 'uWaterSources');
   const sea = gl.getUniformLocation(program, 'uSea');
   const whaleUniform = gl.getUniformLocation(program, 'uWhale');
-  const maxPixels = navigator.hardwareConcurrency <= 4 ? 800000 : 1150000;
-  let pixelBudget = maxPixels;
   let viewportWidth = 1, viewportHeight = 1;
-  let frameCount = 0, frameTotal = 0;
   // The sea borrows one small image of the actual sky, four times a second.
   // This avoids evaluating the atmospheric shader again for every water pixel.
   const echoes = createEchoes(gl, program);
   const reflection = gl.createTexture();
-  const mirror = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_2D, reflection);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -123,40 +70,27 @@ function makeRenderer(canvas) {
   let bellLens;
 
   return {
+    effect,
+    activate(width, height) {
+      gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+      this.resize(width, height);
+    },
     resize(width, height) {
       viewportWidth = width;
       viewportHeight = height;
-      const ratio = Math.min(window.devicePixelRatio || 1, 1.4, Math.sqrt(pixelBudget / (width * height)));
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.4, Math.sqrt(quality.settings.pixels / (width * height)));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       gl.viewport(0, 0, canvas.width, canvas.height);
-      mirrorHeight = Math.max(1, Math.min(256, Math.round(320 * height / width)));
-      mirrorWidth = Math.max(1, Math.min(384, Math.round(mirrorHeight * width / height)));
+      mirrorHeight = Math.max(1, Math.min(canvas.height, 256, Math.round(320 * height / width)));
+      mirrorWidth = Math.max(1, Math.min(canvas.width, 384, Math.round(mirrorHeight * width / height)));
       gl.uniform1f(uniforms.uReflectionTexelY, 1 / mirrorHeight);
       gl.bindTexture(gl.TEXTURE_2D, reflection);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mirrorWidth, mirrorHeight, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, mirror);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflection, 0);
-      mirrorReady = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, mirrorWidth, mirrorHeight, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      mirrorReady = false;
       lastReflection = -100;
-    },
-    observeFrame(elapsed) {
-      if (elapsed > 1000) return;
-      frameTotal += elapsed;
-      frameCount += 1;
-      // Respond in wall-clock time even when a device cannot deliver 60 frames.
-      if (frameCount < 30 && frameTotal < 1200) return;
-      const average = frameTotal / frameCount;
-      frameCount = 0;
-      frameTotal = 0;
-      // Keep silhouettes and stars crisp; adapt only the expensive sky surface.
-      const nextBudget = average > 45 ? Math.max(380000, pixelBudget * .72)
-        : average < 35 ? Math.min(maxPixels, pixelBudget * 1.04) : pixelBudget;
-      if (Math.abs(nextBudget - pixelBudget) > 1000) {
-        pixelBudget = nextBudget;
-        this.resize(viewportWidth, viewportHeight);
-      }
     },
     draw(time, pointer, ripple, drift, world, motion, scene) {
       const dream = world.dream;
@@ -246,18 +180,21 @@ function makeRenderer(canvas) {
       gl.uniform4f(uniforms.uWaves, ...world.waves);
       gl.uniform4f(sea, ...seaForcing(world));
       gl.uniform1f(uniforms.uMotion, motion);
-      if (mirrorReady && scene.fold < .48 && (time - lastReflection >= .25 || Math.abs(world.seconds - lastWorldReflection) > 1)) {
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, mirror);
+      gl.uniform1f(uniforms.uDetail, world.detail);
+      if (scene.fold < .48 && (time - lastReflection >= quality.settings.reflection || Math.abs(world.seconds - lastWorldReflection) > 1)) {
+        // Reuse the back buffer with the same format and attachments as the
+        // main pass. The small viewport is overwritten before presentation.
+        gl.bindTexture(gl.TEXTURE_2D, reflection);
         gl.viewport(0, 0, mirrorWidth, mirrorHeight);
         gl.uniform2f(uniforms.uResolution, aspect * mirrorHeight, mirrorHeight);
         gl.uniform1f(uniforms.uPass, 1);
         gl.uniform1f(uniforms.uReflectionReady, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, mirrorWidth, mirrorHeight);
+        mirrorReady = true;
         lastReflection = time;
         lastWorldReflection = world.seconds;
       }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(uniforms.uResolution, aspect * canvas.height, canvas.height);
       gl.bindTexture(gl.TEXTURE_2D, reflection);
@@ -270,7 +207,7 @@ function makeRenderer(canvas) {
       if (event?.kind === 'bell' && event.t > 19 && event.t < 86) {
         if (bellLens === undefined) {
           try {
-            bellLens = createBellLens(gl, compile, vertexSource, position);
+            bellLens = effect.createBellLens(gl, compile.bind(null, gl), vertexSource, position);
           } catch (error) {
             console.warn('Skipping the optical pass.', error.message);
             bellLens = null;
@@ -290,7 +227,6 @@ function makeRenderer(canvas) {
       echoes.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
-      gl.deleteFramebuffer(mirror);
       gl.deleteTexture(reflection);
     },
   };
@@ -363,13 +299,21 @@ export function createUniverse(surface, starCanvas) {
   const signature = createConstellation();
   const anomalies = createAnomalies(root);
   const recursion = createRecursion();
-  let renderer = null;
-  try {
-    renderer = makeRenderer(surface);
-  } catch (error) {
-    console.warn('Using the quiet sky fallback.', error.message);
+  const preview = createPreview(surface);
+  const quality = createQuality();
+  const history = createHistory();
+  let renderer = null, programs = null;
+  let started = false, lost = false;
+  root.dataset.renderer = 'canvas';
+
+  function startGraphics() {
+    started = true;
+    try {
+      programs = createPrograms(surface, (gl, program, effect) => createPass(gl, program, effect, quality));
+    } catch (error) {
+      console.warn('Using the canvas sky.', error.message);
+    }
   }
-  root.dataset.renderer = renderer ? 'webgl' : 'canvas';
 
   let width = 0;
   let height = 0;
@@ -436,6 +380,7 @@ export function createUniverse(surface, starCanvas) {
     const celestial = world.celestial || DEFAULT_NIGHT;
     const dream = world.dream;
     const event = world.anomaly;
+    const effect = renderer?.effect;
     const interest = 1 - (event?.hold ?? 0);
     const flicker = 1 - (event?.still ?? 0);
     const migration = dream?.kind === 'migration' && motionAmount > .5
@@ -561,9 +506,9 @@ export function createUniverse(surface, starCanvas) {
     }
     if (dream?.kind === 'embers') drawEmbers(context, width, height, world, dream);
     if (dream?.kind === 'ocean' || dream?.kind === 'mirror') drawPelagic(context, width, height, dream, motionAmount);
-    if (event?.kind === 'roche') drawRoche(context, width, height, event, motionAmount);
-    if (event?.kind === 'anchor') drawSpindrift(context, width, height, event, motionAmount);
-    if (event?.kind === 'pelagos') drawSchool(context, width, height, event, motionAmount);
+    if (event?.kind === 'roche') effect.drawRoche(context, width, height, event, motionAmount);
+    if (event?.kind === 'anchor') effect.drawSpindrift(context, width, height, event, motionAmount);
+    if (event?.kind === 'pelagos') effect.drawSchool(context, width, height, event, motionAmount);
     drawBubbles(context, width, height, world, motionAmount);
     recursion(context, width, height, world, motionAmount);
     drawShoal(context, width, height, world, motionAmount);
@@ -586,8 +531,8 @@ export function createUniverse(surface, starCanvas) {
       drawBirds(context, width, height, world, motionAmount);
       context.restore();
     }
-    if (event?.kind === 'gravity') drawFreefall(context, width, height, event, motionAmount);
-    if (event?.kind === 'abyss') drawAbyss(context, width, height, event, motionAmount);
+    if (event?.kind === 'gravity') effect.drawFreefall(context, width, height, event, motionAmount);
+    if (event?.kind === 'abyss') effect.drawAbyss(context, width, height, event, motionAmount);
     if (land > .001) {
       context.save();
       context.globalAlpha = land;
@@ -643,26 +588,36 @@ export function createUniverse(surface, starCanvas) {
     if (dream?.kind === 'still') drawLeaf(context, width, height, world, dream);
     if (!coast && !scene.fold) drawLife(context, width, height, world, motionAmount);
     if (!scene.fold && scene.crossing < .01) drawRain(context, width, height, world, motionAmount);
-    if (event?.kind === 'transit') drawTransit(context, width, height, event, motionAmount);
-    if (event?.kind === 'pelagos') drawSounding(context, width, height, event);
-    if (event?.kind === 'gravity') drawImpact(context, width, height, event, motionAmount);
+    if (event?.kind === 'transit') effect.drawTransit(context, width, height, event, motionAmount);
+    if (event?.kind === 'pelagos') effect.drawSounding(context, width, height, event);
+    if (event?.kind === 'gravity') effect.drawImpact(context, width, height, event, motionAmount);
     if (event?.dark) drawBlackout(context, width, height, event);
   }
 
   function draw() {
-    world = sampleWorld();
-    // Avoid orphaned light shafts or droplets if the WebGL surface is lost.
-    if (renderer) anomalies.prepare(world, width, height, motionAmount);
+    const sample = sampleWorld();
+    const prepared = history.update(sample);
+    // Keep the previous image at a night boundary until its successor is ready.
+    if (!prepared && renderer) return;
+    world = sample;
+    const next = prepared && programs ? programs.select(world, width, height) : null;
+    if (renderer !== next) {
+      renderer = next;
+      frozenFrame = null;
+      if (!renderer) anomalies.clear();
+    }
+    world.detail = quality.settings.detail;
+    if (renderer) anomalies.prepare(world, width, height, motionAmount, renderer.effect);
+    else preview(world, width, height);
     const hold = world.anomaly?.hold ?? 0;
     // Leave the composited frame on screen throughout the fourth toll.
     // Only the foreground drops listen to the pointer during this interval.
     if (hold === 1 && frozenFrame === world.seconds) {
       context.clearRect(0, 0, width, height);
-      drawStillRain(context, width, height, world, pointer, motionAmount);
+      renderer.effect.drawStillRain(context, width, height, world, pointer, motionAmount);
       return;
     }
     frozenFrame = null;
-    world.coast = basin.at(world.seconds);
     world.comet = cometAt(world);
     if (motionAmount <= .5 && world.comet.shower) world.comet.veil = 0;
     world.rings = ringState(world, renderer ? world.comet.veil : 1);
@@ -679,13 +634,15 @@ export function createUniverse(surface, starCanvas) {
     const scene = projections(world.dream, motionAmount);
     const still = hold ? { x: pointer.x * (1-hold), y: pointer.y * (1-hold) } : pointer;
     renderer?.draw(time, still, ripple, drift, world, motionAmount, scene);
-    root.dataset.weather = world.weather;
+    const mode = renderer ? 'webgl' : 'canvas';
+    if (root.dataset.renderer !== mode) root.dataset.renderer = mode;
+    if (root.dataset.weather !== world.weather) root.dataset.weather = world.weather;
     root.style.setProperty('--daylight', world.daylight.toFixed(3));
     drawStars(scene, still);
     if (context && renderer) {
       const warped = renderer.refract(context, world.anomaly, motionAmount);
       if (hold === 1 && warped) frozenFrame = world.seconds;
-      if (world.anomaly?.kind === 'bell') drawStillRain(context, width, height, world, pointer, motionAmount);
+      if (world.anomaly?.kind === 'bell') renderer.effect.drawStillRain(context, width, height, world, pointer, motionAmount);
     }
   }
 
@@ -695,7 +652,11 @@ export function createUniverse(surface, starCanvas) {
     if (!lastFrame) lastFrame = timestamp;
     const elapsed = timestamp - lastFrame;
     if (elapsed >= 31) {
-      if (frozenFrame === null) renderer?.observeFrame(elapsed);
+      if (!started && !lost) startGraphics();
+      if (renderer && frozenFrame === null && quality.observe(elapsed)) {
+        resizeForeground();
+        renderer.resize(width, height);
+      }
       const delta = Math.min(elapsed / 1000, 0.08);
       time += delta;
       const ease = 1 - Math.exp(-delta * 2.4);
@@ -720,13 +681,17 @@ export function createUniverse(surface, starCanvas) {
     signature.clear();
     width = window.innerWidth;
     height = window.innerHeight;
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    starCanvas.width = Math.round(width * ratio);
-    starCanvas.height = Math.round(height * ratio);
-    context?.setTransform(ratio, 0, 0, ratio, 0, 0);
+    resizeForeground();
     renderer?.resize(width, height);
     draw();
     resizing = 0;
+  }
+
+  function resizeForeground() {
+    const ratio = Math.min(window.devicePixelRatio || 1, quality.settings.dpr);
+    starCanvas.width = Math.round(width * ratio);
+    starCanvas.height = Math.round(height * ratio);
+    context?.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
   function scheduleResize() {
@@ -753,21 +718,16 @@ export function createUniverse(surface, starCanvas) {
   document.addEventListener('visibilitychange', visibilityChange);
   surface.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
+    lost = true;
+    programs?.destroy();
+    programs = null;
     anomalies.clear();
     renderer = null;
-    root.dataset.renderer = 'canvas';
     draw();
   });
   surface.addEventListener('webglcontextrestored', () => {
-    try {
-      renderer = makeRenderer(surface);
-      renderer?.resize(width, height);
-      root.dataset.renderer = renderer ? 'webgl' : 'canvas';
-    } catch {
-      renderer = null;
-      root.dataset.renderer = 'canvas';
-    }
-    draw();
+    lost = started = false;
+    resume();
   });
   resize();
   resume();
@@ -812,7 +772,8 @@ export function createUniverse(surface, starCanvas) {
       signature.clear();
       cancelAnimationFrame(request);
       cancelAnimationFrame(resizing);
-      renderer?.destroy();
+      programs?.destroy();
+      history.destroy();
       window.removeEventListener('resize', scheduleResize);
       document.removeEventListener('visibilitychange', visibilityChange);
     },

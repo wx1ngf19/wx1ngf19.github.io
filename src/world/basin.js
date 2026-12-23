@@ -6,7 +6,7 @@ import { anomalyAt, localRain } from './anomalies.js?v=reverie-4';
 export const BANKS = 28;
 export const LEVELS = 3;
 export const STEPS = 8;
-const INTERVAL = DAY_SECONDS / STEPS;
+export const INTERVAL = DAY_SECONDS / STEPS;
 const HISTORY = 24 * STEPS;
 const TAU = Math.PI * 2;
 const clamp = x => Math.min(1, Math.max(0, x));
@@ -135,7 +135,7 @@ export function createBasin(read = sampleWorld) {
       }
     }
     const swell = lead(step);
-    return remember(snapshots, step, 5, { sand, flowers, rain, heat, food, current, storm, erosion, swell });
+    return remember(snapshots, step, 16, { tide: weather(step).tide, sand, flowers, rain, heat, food, current, storm, erosion, swell });
   }
 
   function at(seconds) {
@@ -143,14 +143,21 @@ export function createBasin(read = sampleWorld) {
     const a = snapshot(step), b = snapshot(step + 1);
     const value = key => mix(a[key], b[key], t);
     const heat = value('heat'), food = value('food'), storm = value('storm');
-    const tide = mix(weather(step).tide, weather(step + 1).tide, t);
+    const tide = value('tide');
     const swell = value('swell');
     const resonance = .5 + .5 * Math.cos(TAU * (tide + value('erosion') * .84 - heat * .34));
     return { a, b, t, heat, food, storm, swell, resonance, erosion: value('erosion'),
       rain: value('rain'), current: value('current') };
   }
 
-  return { at, atStep: step => at(step * INTERVAL), weather };
+  // Only complete, deterministic samples cross the worker boundary.
+  function restore(first, frames) {
+    frames.forEach((frame, i) => {
+      if (!snapshots.has(first + i)) remember(snapshots, first + i, 16, frame);
+    });
+  }
+
+  return { at, atStep: step => at(step * INTERVAL), weather, snapshot, restore };
 }
 
 export const basin = createBasin();
