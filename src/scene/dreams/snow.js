@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { cabinLayout } from '../camp.js?v=reverie-31';
@@ -52,7 +53,7 @@ function snowfall(seed, width, height) {
 let lights;
 function halos() {
   return ice.map(tint => {
-    const plate = document.createElement('canvas');
+    const plate = makeCanvas();
     plate.width = plate.height = 48;
     const ctx = plate.getContext('2d');
     const aura = ctx.createRadialGradient(24, 24, 0, 24, 24, 24);

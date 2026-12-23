@@ -13,9 +13,10 @@ import { aftermathSource } from './dreams/aftermath.js?v=reverie-2';
 
 // Each program includes the common coast, all residual traces and at most
 // one current encounter. Inactive passes never reach the shader compiler.
-export function fragmentSource(kind, effect = '') {
+export function fragmentSource(kind, effect = '', lattice = false) {
   return `
 #define EFFECT_${kind}
+${lattice ? '#define LATTICE' : ''}
 precision highp float;
 varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
@@ -41,10 +42,19 @@ float hash(vec2 p) {
   float n = mod(cell.x * 37.0 + cell.y * 57.0, 256.0);
   return mod(n * n * 17.0 + n * 131.0, 1021.0) / 1021.0;
 }
+#ifdef LATTICE
+uniform highp sampler2D uLattice;
+#endif
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE
+  float n = mod(dot(mod(i, 256.0), vec2(37.0, 57.0)), 256.0);
+  vec4 v = texture2D(uLattice, vec2((n + 0.5) / 256.0, 0.5));
+  return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
+#else
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+#endif
 }
 float fbm(vec2 p) {
   float value = 0.0, amplitude = 0.5;
@@ -57,7 +67,7 @@ float fbm(vec2 p) {
 }
 mat2 rotation(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
 float square(float x) { return x * x; }
-${tideSource}
+${kind === 'visions' ? tideSource : ''}
 ${firmamentSource}
 
 // A different remote system is framed each night. NASA's observed galaxy
@@ -211,7 +221,9 @@ vec3 sky(vec2 p, float aspect) {
 
   if (uTrace.y > 0.001) color += uTrace.y * rememberedStorm(p, aspect);
   if (uTrace.z > 0.001) color += uTrace.z * tideOfGlass(p, h);
+#ifdef EFFECT_visions
   if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
+#endif
   if (uComet.w > 0.001) color += returningComet(p, aspect);
   if (uAfter.y > .001) color += lingeringSky(p, aspect, night);
   color += atmosphericLight(p);
@@ -353,11 +365,15 @@ void main() {
   float aspect = uResolution.x / uResolution.y;
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
   float horizon = ${SEA_LEVEL};
+#ifdef EFFECT_visions
   float turn = smoothstep(0.0, 0.48, uFable.y);
+  vec3 inside = vec3(0.0);
+  if (turn > 0.001) inside = innerSea(p, aspect);
   if (turn >= 1.0) {
-    gl_FragColor = vec4(innerSea(p, aspect), 1.0);
+    gl_FragColor = vec4(inside, 1.0);
     return;
   }
+#endif
   vec3 color;
   float tilt = uOmen.x == 4.0 && uPass < .5 ? uFocus.x : 0.0;
   float swell = 0.;
@@ -386,11 +402,13 @@ void main() {
     }
   }
   color = localWeather(color, p, aspect, max(0.0, (p.y - horizon) / (1.0 - horizon)));
+#ifdef EFFECT_visions
   if (uDream.x > 0.001 || (uDream.y > 0.001 && p.y < horizon)) {
     color = tidalDream(color, p, aspect);
   }
-  if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
+  if (turn > 0.001) color = mix(color, inside, turn);
   if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
+#endif
 #ifdef EFFECT_gravity
   if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
 #endif

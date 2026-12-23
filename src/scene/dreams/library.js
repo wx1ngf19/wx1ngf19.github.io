@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { cloudAt, smooth } from '../../world/time.js?v=reverie-27';
 import { ringTransmission } from './rings.js?v=reverie-6';
 
@@ -11,7 +12,7 @@ const nebulae = new Map();
 // Five reusable, softly graded halos instead of a gradient per star per frame.
 function halo(tone) {
   if (nebulae.has(tone)) return nebulae.get(tone);
-  const plate = document.createElement('canvas');
+  const plate = makeCanvas();
   plate.width = plate.height = 128;
   const brush = plate.getContext('2d');
   const glow = brush.createRadialGradient(64, 64, 0, 64, 64, 64);

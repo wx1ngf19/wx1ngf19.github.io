@@ -2,12 +2,9 @@ import { anomalyAt, applyLocalWeather } from '../../world/anomalies.js?v=reverie
 import { smooth, projectSun } from '../../world/time.js?v=reverie-27';
 import { cabinLayout } from '../camp.js?v=reverie-31';
 
-export function createAnomalies(root) {
+export function createAnomalies(pauseOrb) {
   let eye;
   let current = null;
-  function pauseOrb(value) {
-    if (value !== root.hasAttribute('data-observed')) root.toggleAttribute('data-observed', value);
-  }
   return {
     clear() { current = null; eye?.reset(); pauseOrb(false); },
     point(x, y) {

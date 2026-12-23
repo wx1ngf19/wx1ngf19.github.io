@@ -1,12 +1,12 @@
 import './atlas/portal.js?v=atlas-3';
 import './analytics/visit.js?v=atlas-9';
-import { createUniverse } from './scene/renderer.js?v=reverie-33';
+import { createStage } from './scene/stage.js';
 import { createSoundtrack } from './audio/player.js?v=reverie-31';
 
 const root = document.documentElement;
 const stage = document.querySelector('.universe-stage');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const universe = createUniverse(document.querySelector('#universe-canvas'), document.querySelector('#stars-canvas'));
+const universe = createStage(reducedMotion.matches ? .18 : 1);
 window.addEventListener('reverie:lantern', event => universe.setCompany(event.detail));
 const soundtrack = createSoundtrack(document.querySelector('#ambient-audio'), document.querySelector('#music-toggle'));
 const pointerCanvas = document.querySelector('#pointer-canvas');

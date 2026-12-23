@@ -13,6 +13,11 @@ const encounters = ['transit', 'gravity', 'observer', 'abyss', 'roche', 'anchor'
   'lastlight', 'harvest', 'recursion', 'perihelion'];
 const recurring = ['migration', 'ocean', 'mirror', 'embers', 'whale', 'afternoon', 'still'];
 
+// These five scenes change the projection of the sky or sea. They can
+// share a single shader since the calendar never overlaps two stories.
+const projections = new Set(['ocean', 'mirror', 'rift', 'turn', 'departure']);
+export const changesProjection = kind => projections.has(kind);
+
 function sample(index, salt) {
   let bits = Math.imul(index ^ salt, 0x45d9f3b);
   bits = Math.imul(bits ^ bits >>> 16, 0x45d9f3b);
@@ -184,7 +189,11 @@ export function createDreamClock(dayLength, crossing, forecast) {
     const bearing = (index % 8 + turn) * Math.PI / 4;
     const event = calendar.get(night);
     const until = traces.event.start - elapsed;
-    const upcoming = until > 0 && until <= 120 ? traces.event.kind : null;
+    let upcoming = until > 0 && until <= 120 ? traces.event.kind : null;
+    if (!upcoming) {
+      const next = event?.start > elapsed ? event : calendar.get(night + 1);
+      if (next && next.start - elapsed <= 120 && changesProjection(next.kind)) upcoming = next.kind;
+    }
     const clock = { seconds: elapsed, bearing, dream: null, memory: remember(elapsed), upcoming };
     // A faint time reversal at the same hour on later days. Stay clear of
     // other stories and of both ends of the calendar day.

@@ -1,4 +1,7 @@
-// Only the coast and one scheduled visitor can own GPU resources at a time.
+import { changesProjection } from '../world/dreams.js?v=reverie-6';
+import { corners } from '../world/lattice.js';
+
+// Only the coast and one alternate program own GPU resources at a time.
 // Explicit imports give each encounter its own independently cacheable file.
 const encounters = {
   transit: () => import('./dreams/transit.js'),
@@ -14,6 +17,11 @@ const encounters = {
   recursion: () => import('./dreams/recursion.js'),
   perihelion: () => import('./dreams/perihelion.js'),
 };
+
+function programFor(kind) {
+  if (changesProjection(kind)) return 'visions';
+  return encounters[kind] ? kind : null;
+}
 
 export const vertexSource = `
   attribute vec2 aPosition;
@@ -39,6 +47,17 @@ export function createPrograms(canvas, createPass) {
   if (!gl) return null;
   const parallel = gl.getExtension('KHR_parallel_shader_compile');
   const slots = new Map();
+  // 4 KiB for the whole sky and ocean, shared by every program. Unit 2
+  // belongs to the bell lens. Restore the active unit after setup.
+  const lattice = gl.getExtension('OES_texture_float') && gl.createTexture();
+  if (lattice) {
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, lattice);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array(corners));
+    gl.activeTexture(gl.TEXTURE0);
+  }
   // This fetch can fail before the first coast snapshot reaches select().
   const sky = import('./sky.js?v=reverie-31').catch(error => {
     console.warn('Using the canvas sky.', error);
@@ -58,7 +77,7 @@ export function createPrograms(canvas, createPass) {
       }
       slot.effect = effect;
       const vertex = compile(gl, gl.VERTEX_SHADER, vertexSource);
-      const fragment = compile(gl, gl.FRAGMENT_SHADER, source.fragmentSource(kind, effect?.default));
+      const fragment = compile(gl, gl.FRAGMENT_SHADER, source.fragmentSource(kind, effect?.default, !!lattice));
       const program = gl.createProgram();
       gl.attachShader(program, vertex);
       gl.attachShader(program, fragment);
@@ -97,10 +116,10 @@ export function createPrograms(canvas, createPass) {
 
   return {
     select(world, width, height) {
-      const kind = world.dream?.kind;
-      const active = encounters[kind] ? kind : null;
-      const pending = active || world.upcoming;
+      const active = programFor(world.dream?.kind);
+      const pending = active || programFor(world.upcoming);
       for (const slot of slots.values()) {
+        if (slot.kind === 'visions' && !pending) continue;
         if (slot.kind !== 'coast' && slot.kind !== pending) {
           if (slot === current) current = null;
           release(slot);
@@ -119,11 +138,13 @@ export function createPrograms(canvas, createPass) {
         current = next;
         current.pass ??= createPass(gl, current.program, current.effect);
         current.pass.activate(width, height);
+        if (lattice) gl.uniform1i(gl.getUniformLocation(current.program, 'uLattice'), 3);
       }
       return current.pass;
     },
     destroy() {
       for (const slot of slots.values()) release(slot);
+      if (lattice) gl.deleteTexture(lattice);
       current = null;
     },
   };

@@ -1,4 +1,4 @@
-import{A as r,E as s,G as l,I as i,d as o,t,v as a}from"./chunk-ZPYIFTDN.js";import"./chunk-NQK3HX2H.js";import"./chunk-5MM7CBX3.js";import{c as e}from"./chunk-7PCJS6NA.js";var c=`
+import{A as s,E as l,G as i,I as c,p as t,r as a,y as r}from"./chunk-IDGQS4FI.js";import"./chunk-VPDABU2K.js";import"./chunk-E4WZG4A3.js";import{e}from"./chunk-BK5L6QP5.js";var n=`
 // Inverse stereographic panorama, paired with projectSun. Its rational form
 // needs no per-pixel trigonometry. Coordinates are right/up/forward here.
 vec3 viewRay(vec2 p) {
@@ -236,7 +236,7 @@ float seaCloudShadow(vec2 p, float depth, float aspect) {
   float cloud = smoothstep(threshold - 0.045, threshold + uCloudForm.z + 0.025, field);
   return 1.0 - cloud * uWorld.x * (0.18 + uWeather.x * 0.09);
 }
-`;var n=`
+`;var u=`
 vec3 remoteRain(vec3 color, vec2 p, float aspect) {
   float strength = uClimate.x;
   if (strength < 0.001 || p.y < ${e} || p.y > ${e} + 0.32) return color;
@@ -422,7 +422,7 @@ vec3 eclipseCorona(vec2 p, float aspect) {
     + vec3(0.34, 0.29, 0.27) * inner * 0.36)
     * uEvents.z * clearAir * directSourceVisibility(sun) * solarVisibility();
 }
-`;var u=`
+`;var f=`
 vec3 ocean(vec2 p, float aspect, float depth) {
   float horizon = p.y + depth;
   float day = uWorld.x;
@@ -634,7 +634,7 @@ vec3 ocean(vec2 p, float aspect, float depth) {
 #endif
   return color;
 }
-`;var f=`
+`;var p=`
 float pinpricks(vec2 p, float scale) {
   vec2 cell = floor(p * scale);
   vec2 uv = fract(p * scale) - 0.14 - 0.72 * vec2(hash(cell), hash(cell + 83.0));
@@ -644,6 +644,7 @@ float pinpricks(vec2 p, float scale) {
   return (1.0 - smoothstep(0.0, core, length(uv))) * radiance;
 }
 
+#ifdef EFFECT_visions
 vec3 stardust(vec2 p, vec2 lineOfSight) {
   float t = uDream.w * 0.0037;
   p += vec2(0.27, -0.05) * t;
@@ -753,8 +754,10 @@ vec3 crossingSea(vec3 scene, vec2 p, float aspect) {
   if (water > 0.0) road = road * vec3(0.44, 0.61, 0.72) * (0.92 + wave) + scene * 0.68;
   return mix(scene, road, uFable.z);
 }
-`;function R(p,d=""){return`
-#define EFFECT_${p}
+#endif
+`;function R(o,d="",h=!1){return`
+#define EFFECT_${o}
+${h?"#define LATTICE":""}
 precision highp float;
 varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
@@ -780,10 +783,19 @@ float hash(vec2 p) {
   float n = mod(cell.x * 37.0 + cell.y * 57.0, 256.0);
   return mod(n * n * 17.0 + n * 131.0, 1021.0) / 1021.0;
 }
+#ifdef LATTICE
+uniform highp sampler2D uLattice;
+#endif
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
+#ifdef LATTICE
+  float n = mod(dot(mod(i, 256.0), vec2(37.0, 57.0)), 256.0);
+  vec4 v = texture2D(uLattice, vec2((n + 0.5) / 256.0, 0.5));
+  return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
+#else
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+#endif
 }
 float fbm(vec2 p) {
   float value = 0.0, amplitude = 0.5;
@@ -796,8 +808,8 @@ float fbm(vec2 p) {
 }
 mat2 rotation(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
 float square(float x) { return x * x; }
-${l}
-${f}
+${o==="visions"?i:""}
+${p}
 
 // A different remote system is framed each night. NASA's observed galaxy
 // classes inform these structures; this is artistic time, not rapid evolution
@@ -883,13 +895,13 @@ vec3 galacticSky(vec2 p, float aspect) {
   return color * 1.45 + distantGalaxy(p, aspect);
 }
 ${a}
-${c}
-${o}
-${r}
 ${n}
-${t}
+${r}
 ${s}
-${i}
+${u}
+${t}
+${l}
+${c}
 #if defined(EFFECT_transit) || defined(EFFECT_pelagos)
 float plate(vec2 p) {
   vec2 cell = floor(p);
@@ -950,7 +962,9 @@ vec3 sky(vec2 p, float aspect) {
 
   if (uTrace.y > 0.001) color += uTrace.y * rememberedStorm(p, aspect);
   if (uTrace.z > 0.001) color += uTrace.z * tideOfGlass(p, h);
+#ifdef EFFECT_visions
   if (uFable.x > 0.001) color = liftedBlue(color, p, aspect);
+#endif
   if (uComet.w > 0.001) color += returningComet(p, aspect);
   if (uAfter.y > .001) color += lingeringSky(p, aspect, night);
   color += atmosphericLight(p);
@@ -1086,17 +1100,21 @@ vec3 sky(vec2 p, float aspect) {
   mistColor += tint * dusk * 0.12;
   return mix(color, mistColor, mist * 0.92);
 }
-${u}
+${f}
 void main() {
   vec2 uv = vUv;
   float aspect = uResolution.x / uResolution.y;
   vec2 p = vec2((uv.x - 0.5) * aspect, uv.y);
   float horizon = ${e};
+#ifdef EFFECT_visions
   float turn = smoothstep(0.0, 0.48, uFable.y);
+  vec3 inside = vec3(0.0);
+  if (turn > 0.001) inside = innerSea(p, aspect);
   if (turn >= 1.0) {
-    gl_FragColor = vec4(innerSea(p, aspect), 1.0);
+    gl_FragColor = vec4(inside, 1.0);
     return;
   }
+#endif
   vec3 color;
   float tilt = uOmen.x == 4.0 && uPass < .5 ? uFocus.x : 0.0;
   float swell = 0.;
@@ -1125,11 +1143,13 @@ void main() {
     }
   }
   color = localWeather(color, p, aspect, max(0.0, (p.y - horizon) / (1.0 - horizon)));
+#ifdef EFFECT_visions
   if (uDream.x > 0.001 || (uDream.y > 0.001 && p.y < horizon)) {
     color = tidalDream(color, p, aspect);
   }
-  if (turn > 0.001) color = mix(color, innerSea(p, aspect), turn);
+  if (turn > 0.001) color = mix(color, inside, turn);
   if (uFable.z > 0.001) color = crossingSea(color, p, aspect);
+#endif
 #ifdef EFFECT_gravity
   if (uOmen.x == 3.0 && uPass < 0.5) color = freeWater(color, p, aspect);
 #endif

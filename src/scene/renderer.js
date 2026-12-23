@@ -1,5 +1,4 @@
 import { createHistory } from '../world/history.js';
-import { createPreview } from './preview.js';
 import { createQuality } from './quality.js';
 import { createPrograms, compile, vertexSource } from './programs.js';
 import { createEchoes } from './dreams/echoes.js?v=reverie-5';
@@ -32,7 +31,7 @@ import { createAnomalies, stellarMask } from './dreams/anomalies.js?v=reverie-4'
 import { wakeState, drawBlackout, cellTransmission, drawBubbles } from './dreams/aftermath.js?v=reverie-2';
 import { createRecursion } from './dreams/windows.js';
 
-function createPass(gl, program, effect, quality) {
+function createPass(gl, program, effect, quality, viewport) {
   const canvas = gl.canvas;
   gl.useProgram(program);
   const buffer = gl.createBuffer();
@@ -80,7 +79,7 @@ function createPass(gl, program, effect, quality) {
     resize(width, height) {
       viewportWidth = width;
       viewportHeight = height;
-      const ratio = Math.min(window.devicePixelRatio || 1, 1.4, Math.sqrt(quality.settings.pixels / (width * height)));
+      const ratio = Math.min(viewport.ratio, 1.4, Math.sqrt(quality.settings.pixels / (width * height)));
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -275,9 +274,10 @@ export function prepareNightStars(width, height, celestial = DEFAULT_NIGHT) {
     const color = warm
       ? [231 + temperature * 12, 190 + temperature * 27, 147 + temperature * 36]
       : [181 + temperature * 34, 206 + temperature * 21, 224 + temperature * 13];
+    const rgb = color.map(Math.round).join(', ');
     return {
       x, y: (1 - uvY) * height, band, prominent, warm,
-      color: color.map(Math.round).join(', '),
+      color: rgb, paint: `rgb(${rgb})`,
       radius: (prominent ? .73 + random() * .43 : .18 + random() ** 1.6 * .67) * night.starScale,
       depth: .3 + random() * .7,
       alpha: prominent ? .78 + random() * .2 : .13 + random() ** 1.2 * .57,
@@ -292,27 +292,30 @@ export function prepareNightStars(width, height, celestial = DEFAULT_NIGHT) {
   });
 }
 
-export function createUniverse(surface, starCanvas) {
-  const root = document.documentElement;
+export function createUniverse(surface, starCanvas, options, publish) {
+  const viewport = options.viewport;
+  let observed = false;
+  let previousStatus;
   const context = starCanvas.getContext('2d');
+  if (!context) throw new Error('No foreground canvas');
   const seaTouch = createSeaTouch();
   const signature = createConstellation();
-  const anomalies = createAnomalies(root);
+  const anomalies = createAnomalies(value => { observed = value; });
   const recursion = createRecursion();
-  const preview = createPreview(surface);
   const quality = createQuality();
-  const history = createHistory();
+  const history = createHistory(options.historyURL);
   let renderer = null, programs = null;
   let started = false, lost = false;
-  root.dataset.renderer = 'canvas';
 
   function startGraphics() {
     started = true;
     try {
-      programs = createPrograms(surface, (gl, program, effect) => createPass(gl, program, effect, quality));
+      programs = createPrograms(surface, (gl, program, effect) => createPass(gl, program, effect, quality, viewport));
     } catch (error) {
-      console.warn('Using the canvas sky.', error.message);
+      console.warn('WebGL unavailable.', error.message);
     }
+    // Some browsers only support a 2D context on transferred surfaces.
+    if (!programs) options.onUnsupported?.();
   }
 
   let width = 0;
@@ -324,12 +327,12 @@ export function createUniverse(surface, starCanvas) {
   let time = 0;
   let lastFrame = 0;
   let request = 0;
-  let motionAmount = 1;
+  let motionAmount = options.motion;
   let frozenFrame = null;
   let world = sampleWorld();
   let company = 0;
   let sharedUntil = 0;
-  let active = true;
+  let active = options.active;
   let resizing = 0;
   const pointer = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
@@ -403,6 +406,8 @@ export function createUniverse(surface, starCanvas) {
       : Math.max(snowVeil(dream), smooth(.08, .46, scene.fold));
     const starVisibility = (world.starLight ?? world.night) * (1 - retreat)
       * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
+    const nearPointer = motionAmount > .5 && Math.abs(target.x) + Math.abs(target.y) > .005;
+    const ordinaryContrast = (1 - world.moonlight * .82) ** 1.2;
     if (starVisibility > .001) for (const star of stars) {
       if (world.night < .01 && !star.prominent) continue;
       const depth = star.band ? 1 : .65 + star.depth * .35;
@@ -423,25 +428,27 @@ export function createUniverse(surface, starCanvas) {
         + Math.sin(world.seconds * star.frequency2 + star.phase2) * .31
         + Math.sin(world.seconds * star.frequency3 + star.phase3) * .17) * star.twinkleAmount * flicker;
       const twinkle = Math.max(.25, .82 + scintillation * .18 * motionAmount * (.6 + smooth(.3, .79, y / height) * 1.15));
-      const distance = Math.hypot(x - pointerX, y - pointerY);
-      const proximity = Math.abs(target.x) + Math.abs(target.y) > .005 && motionAmount > .5
-        ? interest * Math.max(0, 1 - distance / Math.min(115, width * .22)) : 0;
+      const proximity = nearPointer
+        ? interest * Math.max(0, 1 - Math.hypot(x - pointerX, y - pointerY) / Math.min(115, width * .22)) : 0;
       const edgeFade = Math.min(1, y / 12, (height * .790 - y) / 12) * (migration?.visibility ?? 1);
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
-      const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : (1 - world.moonlight * .82) ** 1.2;
+      const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : ordinaryContrast;
       const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35)
         * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5)
         * lensedStar[2] * ringTransmission(x, y, width, height, world.rings)
         * cellTransmission(world.scar, x, y, width, height)
         * stellarMask(event, x, y, width, height, star.prominent);
       if (seeking && alpha > .045 && y < height * .70) visible.push({ id: star, x, y, alpha });
+      if (alpha <= 0) continue;
       const color = star.color;
-      context.fillStyle = `rgba(${color}, ${alpha})`;
+      context.fillStyle = star.paint;
+      context.globalAlpha = alpha;
       context.beginPath();
       const starRadius = (star.radius + (star.prominent ? .25 : 0)) * (1 + scintillation * .16 * motionAmount);
       if (lensedStar[3] > 1.001) context.ellipse(x, y, starRadius, starRadius * lensedStar[3], lensedStar[4], 0, Math.PI * 2);
       else context.arc(x, y, starRadius, 0, Math.PI * 2);
       context.fill();
+      context.globalAlpha = 1;
       if (star.prominent) {
         const glow = context.createRadialGradient(x, y, 0, x, y, 6);
         glow.addColorStop(0, `rgba(${color}, ${alpha * 0.4})`);
@@ -608,7 +615,6 @@ export function createUniverse(surface, starCanvas) {
     }
     world.detail = quality.settings.detail;
     if (renderer) anomalies.prepare(world, width, height, motionAmount, renderer.effect);
-    else preview(world, width, height);
     const hold = world.anomaly?.hold ?? 0;
     // Leave the composited frame on screen throughout the fourth toll.
     // Only the foreground drops listen to the pointer during this interval.
@@ -634,10 +640,7 @@ export function createUniverse(surface, starCanvas) {
     const scene = projections(world.dream, motionAmount);
     const still = hold ? { x: pointer.x * (1-hold), y: pointer.y * (1-hold) } : pointer;
     renderer?.draw(time, still, ripple, drift, world, motionAmount, scene);
-    const mode = renderer ? 'webgl' : 'canvas';
-    if (root.dataset.renderer !== mode) root.dataset.renderer = mode;
-    if (root.dataset.weather !== world.weather) root.dataset.weather = world.weather;
-    root.style.setProperty('--daylight', world.daylight.toFixed(3));
+    report();
     drawStars(scene, still);
     if (context && renderer) {
       const warped = renderer.refract(context, world.anomaly, motionAmount);
@@ -646,9 +649,19 @@ export function createUniverse(surface, starCanvas) {
     }
   }
 
+  // Only send changes that affect the page outside the two canvases.
+  function report() {
+    const mode = renderer ? 'webgl' : 'canvas';
+    const daylight = world.daylight.toFixed(3);
+    const status = mode + world.weather + daylight + observed;
+    if (status === previousStatus) return;
+    previousStatus = status;
+    publish({ mode, weather: world.weather, daylight, observed });
+  }
+
   function animate(timestamp) {
     request = 0;
-    if (!active || document.hidden) return;
+    if (!active) return;
     if (!lastFrame) lastFrame = timestamp;
     const elapsed = timestamp - lastFrame;
     if (elapsed >= 31) {
@@ -670,7 +683,7 @@ export function createUniverse(surface, starCanvas) {
   }
 
   function resume() {
-    if (active && !document.hidden && !request) {
+    if (active && !request) {
       lastFrame = 0;
       request = requestAnimationFrame(animate);
     }
@@ -679,8 +692,8 @@ export function createUniverse(surface, starCanvas) {
   function resize() {
     frozenFrame = null;
     signature.clear();
-    width = window.innerWidth;
-    height = window.innerHeight;
+    width = viewport.width;
+    height = viewport.height;
     resizeForeground();
     renderer?.resize(width, height);
     draw();
@@ -688,13 +701,14 @@ export function createUniverse(surface, starCanvas) {
   }
 
   function resizeForeground() {
-    const ratio = Math.min(window.devicePixelRatio || 1, quality.settings.dpr);
+    const ratio = Math.min(viewport.ratio, quality.settings.dpr);
     starCanvas.width = Math.round(width * ratio);
     starCanvas.height = Math.round(height * ratio);
     context?.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
-  function scheduleResize() {
+  function scheduleResize(size) {
+    Object.assign(viewport, size);
     if (!resizing) resizing = requestAnimationFrame(resize);
   }
 
@@ -707,15 +721,14 @@ export function createUniverse(surface, starCanvas) {
   }
 
   function visibilityChange() {
-    if (active && !document.hidden) return resume();
+    if (active) return resume();
     clearTouches();
+    report();
     company = sharedUntil = 0;
     cancelAnimationFrame(request);
     request = 0;
   }
 
-  window.addEventListener('resize', scheduleResize, { passive: true });
-  document.addEventListener('visibilitychange', visibilityChange);
   surface.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     lost = true;
@@ -733,11 +746,12 @@ export function createUniverse(surface, starCanvas) {
   resume();
 
   return {
+    resize: scheduleResize,
     setCompany(together) {
       sharedUntil = together ? performance.now() + 21000 : 0;
     },
     setPointer(x, y, seek = true) {
-      if (!active || document.hidden) return;
+      if (!active) return;
       target.x = x;
       target.y = y;
       const screenX = (x * .5 + .5) * width, screenY = (.5 - y * .5) * height;
@@ -748,7 +762,7 @@ export function createUniverse(surface, starCanvas) {
       if (enabled) seaTouch.add(screenX, screenY, time, world, width, height);
     },
     interact(x, y) {
-      if (!active || motionAmount <= .5 || document.hidden || world.anomaly?.hold > .01) return;
+      if (!active || motionAmount <= .5 || world.anomaly?.hold > .01) return;
       const screenX = x * width, screenY = (1 - y) * height;
       if (y < SEA_LEVEL && screenY >= shoreGeometry(width, height).groundAt(screenX)) return;
       seaTouch.add(screenX, screenY, time, world, width, height);
@@ -774,8 +788,6 @@ export function createUniverse(surface, starCanvas) {
       cancelAnimationFrame(resizing);
       programs?.destroy();
       history.destroy();
-      window.removeEventListener('resize', scheduleResize);
-      document.removeEventListener('visibilitychange', visibilityChange);
     },
   };
 }

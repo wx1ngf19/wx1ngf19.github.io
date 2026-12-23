@@ -1,6 +1,7 @@
 // A shared fictional world, not a forecast or a simulation of Earth's location.
 // Solar altitude, atmospheric extinction, radiation fog and galactic structure
 // inform the art; time and stellar rotation are deliberately accelerated.
+import { corners } from './lattice.js';
 import { celestialProfile } from './celestial.js?v=reverie-8';
 import { nightEncounter } from './encounters.js?v=reverie-1';
 import { solarEncounter, sunsetFlash } from './solar.js?v=reverie-1';
@@ -235,15 +236,11 @@ export function sampleWorld(now = Date.now()) {
   return world;
 }
 
-// Match the small integer hash used by the shader so clouds also occlude stars.
-function hash(x, y) {
-  const n = mod(mod(x, 256) * 37 + mod(y, 256) * 57, 256);
-  return mod(n * n * 17 + n * 131, 1021) / 1021;
-}
 function noise(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y);
   const fx = smooth(0, 1, x - ix), fy = smooth(0, 1, y - iy);
-  return mix(mix(hash(ix, iy), hash(ix + 1, iy), fx), mix(hash(ix, iy + 1), hash(ix + 1, iy + 1), fx), fy);
+  const i = ((ix * 37 + iy * 57) & 255) * 4;
+  return mix(mix(corners[i], corners[i + 1], fx), mix(corners[i + 2], corners[i + 3], fx), fy);
 }
 function fbm(x, y) {
   let value = 0, amplitude = .5;

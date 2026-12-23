@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
 import { sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 
@@ -29,7 +30,7 @@ function dustPlates(random) {
       }
     }
   }
-  const mask = document.createElement('canvas');
+  const mask = makeCanvas();
   mask.width = mask.height = size;
   const ctx = mask.getContext('2d');
   const image = ctx.createImageData(size, size);
@@ -40,7 +41,7 @@ function dustPlates(random) {
   }
   ctx.putImageData(image, 0, 0);
   return palette.map(pair => pair.map(color => {
-    const plate = document.createElement('canvas');
+    const plate = makeCanvas();
     plate.width = plate.height = size;
     const tint = plate.getContext('2d');
     tint.drawImage(mask, 0, 0);
@@ -77,7 +78,7 @@ function makeField(seed) {
     phase: random() * TAU, depth: random(), size: .35 + random() ** 4 * 1.75,
     alpha: .16 + random() ** 2 * .78, bright: random() < .016,
   }));
-  const mist = document.createElement('canvas');
+  const mist = makeCanvas();
   return { seed, clouds, stars, mist, plates: dustPlates(random) };
 }
 

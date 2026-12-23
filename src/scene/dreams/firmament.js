@@ -12,6 +12,7 @@ float pinpricks(vec2 p, float scale) {
   return (1.0 - smoothstep(0.0, core, length(uv))) * radiance;
 }
 
+#ifdef EFFECT_visions
 vec3 stardust(vec2 p, vec2 lineOfSight) {
   float t = uDream.w * 0.0037;
   p += vec2(0.27, -0.05) * t;
@@ -121,4 +122,5 @@ vec3 crossingSea(vec3 scene, vec2 p, float aspect) {
   if (water > 0.0) road = road * vec3(0.44, 0.61, 0.72) * (0.92 + wave) + scene * 0.68;
   return mix(scene, road, uFable.z);
 }
+#endif
 `;

@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 import { shoreGeometry, shoreComposition } from '../geometry/shore.js?v=reverie-8';
 import { cabinGeometry } from '../geometry/cabin.js?v=reverie-8';
@@ -14,7 +15,7 @@ const random = n => (Math.sin(n * 24.5454) * 9462.189 % 1 + 1) % 1;
 const softBrushes = new Map();
 function glow(ctx, x, y, radius, color, alpha) {
   if (!softBrushes.has(color)) {
-    const brush = document.createElement('canvas');
+    const brush = makeCanvas();
     brush.width = brush.height = 64;
     const paint = brush.getContext('2d');
     const halo = paint.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -121,7 +122,7 @@ function canopy(ctx, world, motion) {
 let shadow;
 function shade(ctx, world, motion) {
   if (!shadow) {
-    const canvas = document.createElement('canvas');
+    const canvas = makeCanvas();
     canvas.width = 780;
     canvas.height = 280;
     const paint = canvas.getContext('2d');

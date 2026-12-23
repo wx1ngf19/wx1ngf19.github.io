@@ -3,7 +3,7 @@ import { bakeNight } from './archive.js';
 
 // Preserve the familiar shoreline while the next window is calculated.
 // The synchronous path also works for file previews and disabled workers.
-export function createHistory() {
+export function createHistory(path) {
   let worker, archive, pending, deadline;
   let start = Infinity, end = -Infinity;
   function stop() {
@@ -12,7 +12,6 @@ export function createHistory() {
     clearTimeout(deadline);
   }
   try {
-    const path = document.querySelector('script[data-history]')?.dataset.history;
     if (path) {
       worker = new Worker(path, { type: 'module', name: 'Reverie' });
       worker.onerror = stop;

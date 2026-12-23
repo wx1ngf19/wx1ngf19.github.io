@@ -1,5 +1,4 @@
 import { API_ORIGIN, SITE_ORIGIN } from './config.js?v=atlas-1';
-import { setStarlight } from '../scene/dreams/library.js?v=reverie-7';
 
 let sent = false;
 
@@ -29,7 +28,7 @@ function watchLight() {
       });
       if (!response.ok) throw new Error('Atlas unavailable');
       const { daily, updatedAt } = await response.json();
-      setStarlight(daily, updatedAt);
+      window.dispatchEvent(new CustomEvent('reverie:starlight', { detail: { daily, updatedAt } }));
       // An edge cache hit may precede this pageview. Give it one minute.
       if (initial && Date.parse(updatedAt) < now) due = Math.min(due, Date.now() + 62000);
     } catch {

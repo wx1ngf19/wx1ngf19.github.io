@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { smooth } from '../../world/time.js?v=reverie-27';
 import { echoInterval, strikeTime } from '../../world/anomalies.js?v=reverie-4';
 import { drawCape } from '../camp.js?v=reverie-31';
@@ -54,7 +55,7 @@ export function createRecursion() {
     if (!event && !trace) { cape = null; return; }
     if (!event && world.night < .002) return;
     if (!cape) {
-      cape = document.createElement('canvas');
+      cape = makeCanvas();
       cape.width = 1120;
       cape.height = 500;
       drawCape(cape.getContext('2d'));

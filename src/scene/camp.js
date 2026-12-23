@@ -512,7 +512,8 @@ function fire(ctx, x, y, size, time, flicker, world) {
   const wind = (direction * .18 + Math.sin(time * .63) * .07 + Math.sin(time * 1.07 + .7) * .025) * world.wind;
   // Smoke and sparks are fixed populations animated exclusively by scene time.
   for (let index = 0; index < 5; index += 1) {
-    const phase = (time * .062 + index / 5) % 1;
+    const cycle = time * .062 + index / 5;
+    const phase = cycle - Math.floor(cycle);
     const sx = phase * (.4 * direction * world.wind + wind * 4) + Math.sin(phase * 5.5 + time * .31) * phase * .28 * world.wind;
     const sy = -1.08 - phase * 3.2;
     const alpha = Math.sin(phase * Math.PI) * .035 * world.fire;
@@ -596,7 +597,8 @@ function fire(ctx, x, y, size, time, flicker, world) {
 
   [[-.65, .37, .29, .15], [-.08, .47, .34, .18], [.52, .39, .29, .17]].forEach(([dx, dy, rx, ry]) => stone(dx, dy, rx, ry, true));
   for (let index = 0; index < 12; index += 1) {
-    const phase = (time * (.105 + index * .003) + index * .273) % 1;
+    const cycle = time * (.105 + index * .003) + index * .273;
+    const phase = cycle - Math.floor(cycle);
     const ex = Math.sin(phase * 6 + index * 2.9) * (.16 + phase * .43) + phase * (.7 * direction + wind * 3);
     const ey = -.55 - phase * (2.5 + index % 4 * .3);
     const alpha = Math.sin(phase * Math.PI) * .60 * world.fire;

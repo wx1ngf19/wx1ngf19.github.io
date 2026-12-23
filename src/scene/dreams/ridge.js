@@ -1,3 +1,4 @@
+import { makeCanvas } from '../canvas.js';
 import { islandGrowth, mix } from '../../world/basin.js?v=reverie-5';
 import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 import { sampleSea } from '../sea-state.js?v=reverie-6';
@@ -353,7 +354,7 @@ let plate, hillside;
 const left = -272, top = -132, width = 513, height = 210, detail = 1.6;
 
 function layer(w, h) {
-  const canvas = document.createElement('canvas');
+  const canvas = makeCanvas();
   canvas.width = Math.ceil(w * detail);
   canvas.height = Math.ceil(h * detail);
   return { canvas, ctx: canvas.getContext('2d') };

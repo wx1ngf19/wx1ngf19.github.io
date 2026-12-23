@@ -21,7 +21,7 @@ if subprocess.check_output([binary, '--version'], text=True).strip() != '0.25.12
 with tempfile.TemporaryDirectory(dir='assets') as tmp:
     metadata = Path(tmp) / 'build.json'
     subprocess.run([
-        binary, 'src/app.js', 'src/world/history-worker.js', '--bundle', '--splitting',
+        binary, 'src/app.js', 'src/world/history-worker.js', 'src/scene/render-worker.js', '--bundle', '--splitting',
         '--minify', '--format=esm', '--target=es2020', '--charset=utf8',
         '--entry-names=[name]-[hash]', '--chunk-names=[name]-[hash]',
         f'--outdir={out}', f'--metafile={metadata}',
@@ -31,6 +31,7 @@ with tempfile.TemporaryDirectory(dir='assets') as tmp:
 entries = {v['entryPoint']: name for name, v in outputs.items() if 'entryPoint' in v}
 app = entries['src/app.js']
 worker = entries['src/world/history-worker.js']
+scene = entries['src/scene/render-worker.js']
 # The entrance uses only one third of the atlas points.
 points = json.loads(Path('assets/data/earth.json').read_text())[::3]
 data = json.dumps(points, separators=(',', ':')).encode()
@@ -47,7 +48,7 @@ def preload(name):
 
 preload(app)
 tags = [f'<link rel="modulepreload" href="./{name}">' for name in preloads]
-tags.append(f'<script type="module" src="./{app}" data-history="./{worker}" data-orb="./{orb}"></script>')
+tags.append(f'<script type="module" src="./{app}" data-history="./{worker}" data-scene="./{scene}" data-orb="./{orb}"></script>')
 page = Path('index.html')
 html, replacements = re.subn(r'<!-- build -->.*?<!-- /build -->',
     '<!-- build -->\n    ' + '\n    '.join(tags) + '\n    <!-- /build -->', page.read_text(), flags=re.S)
