@@ -175,7 +175,7 @@ export function drawBlossom(ctx, colors, world, motion, position) {
     ctx.globalAlpha = alpha;
   }
   leaves ??= sprays.map(foliage);
-  const { bloom, bare, copper, frost, wave, returning } = colors.growth;
+  const { bloom, bare, copper, frost, wave, returning, fruit } = colors.growth;
   const hues = [colors.underleaf, colors.leaf, colors.silver, colors.pale, colors.sunlit, colors.ice];
   for (let i = 0; i < sprays.length; i++) {
     const [x, y, , , angle] = sprays[i];
@@ -210,6 +210,18 @@ export function drawBlossom(ctx, colors, world, motion, position) {
       if (ctx.globalAlpha < .004) continue;
       ctx.fillStyle = hues[j];
       ctx.fill(leaves[i][j]);
+    }
+    if (fruit > .02) {
+      ctx.fillStyle = colors.berry;
+      ctx.globalAlpha = alpha * fruit * .82;
+      ctx.beginPath();
+      for (let j = 0; j < 3; j++) {
+        const px = Math.sin(i * 8 + j * 4) * sprays[i][2] * .5;
+        const py = sprays[i][3] * (.48 + .28 * Math.cos(i + j));
+        ctx.moveTo(px, py);
+        ctx.ellipse(px, py, .73, .94, -.16, 0, TAU);
+      }
+      ctx.fill();
     }
     ctx.restore();
   }

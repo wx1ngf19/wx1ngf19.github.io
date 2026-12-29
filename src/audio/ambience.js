@@ -1,6 +1,6 @@
 import { basin } from '../world/basin.js?v=reverie-5';
 import { sampleWorld, sampleWind, smooth } from '../world/time.js?v=reverie-27';
-import { rainFront, TAP_INTERVAL, roofTap } from '../world/rainfront.js?v=reverie-5';
+import { rainFront, TAP_INTERVAL, roofTap, eaveDrop } from '../world/rainfront.js?v=reverie-5';
 import { sampleSea } from '../scene/sea-state.js?v=reverie-6';
 import { tidalRockLayout } from '../scene/tidal-secrets.js?v=reverie-8';
 import { foregroundFrame, shoreComposition } from '../scene/geometry/shore.js?v=reverie-8';
@@ -27,6 +27,7 @@ export function createAmbience(button) {
   let revision = 0;
   let birdSlot = -1;
   let tapSlot = -1;
+  const lastDrip = [-Infinity, -Infinity, -Infinity];
   let tapNoise;
   const voices = new Set();
 
@@ -177,6 +178,17 @@ export function createAmbience(button) {
     }
   }
 
+  function runoff(world, cabinX) {
+    const audible = world.seconds + Math.min(.25, context.outputLatency || 0);
+    for (let i = 0; i < 3; i++) {
+      const drop = eaveDrop(world, i, audible);
+      if (!drop || drop.hit === lastDrip[i] || drop.hit < audible || drop.hit > audible + .28) continue;
+      lastDrip[i] = drop.hit;
+      soundTap({ strength: drop.weight * .36, slope: .08 + i * .17, distance: .17 + i * .28 },
+        world.rain, cabinX, context.currentTime + drop.hit - audible);
+    }
+  }
+
   function soundTap(tap, rain, cabinX, when) {
     const source = context.createBufferSource();
     source.buffer = tapNoise;
@@ -227,7 +239,8 @@ export function createAmbience(button) {
     const dream = world.dream;
     const offshore = dream?.offshore ?? 0;
     const fold = dream?.kind === 'turn' ? dream.strength : 0;
-    const snow = dream?.kind === 'snow' ? dream.strength : 0;
+    const snow = Math.max(dream?.kind === 'snow' ? dream.strength : 0,
+      .25 * world.snowpack + .42 * world.snowfall);
     const p = dream?.progress ?? 0;
     const leaving = dream?.kind === 'depart';
     const wake = leaving ? smooth(.08, .28, p) * (1 - smooth(.42, .73, p))
@@ -260,6 +273,7 @@ export function createAmbience(button) {
     target(layers.rain.frequency, 960 + reach * 3200 + crosswind * 410, .66);
     target(layers.rain.gain, rain * .105 + shower * (.016 + reach * .041), .67);
     if (rain > 0 && !offshore && !fold) patter(seconds, rain, clearingX * .48);
+    if (world.weatherStory.drip > .015 && !offshore && !fold) runoff(world, clearingX * .48);
     target(layers.fire.gain, clamp(world.fire) * (.075 + wind * .026) * (1 - rain * .8)
       * (1 - offshore) ** 2 * (1 - fold * .94));
     const slot = Math.floor(seconds / 13);

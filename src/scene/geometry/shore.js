@@ -2,6 +2,12 @@
 const COMPOSITION_WIDTH = 1440;
 const COMPOSITION_HEIGHT = 1000;
 
+// The crown, its shadow, droplets and deposited frost all use this bend.
+export function treeSway(height, phase, time, wind, direction) {
+  const flutter = .61 * Math.sin(time * .67 + phase) + .24 * Math.sin(time * 1.13 + phase * .7);
+  return height * (.015 * direction + .012 * flutter) * wind;
+}
+
 function composeShore() {
   const width = COMPOSITION_WIDTH, height = COMPOSITION_HEIGHT;
   const outline = [[0, .820], [.035, .808], [.070, .818], [.110, .812], [.155, .821],

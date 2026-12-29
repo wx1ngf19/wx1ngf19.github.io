@@ -23,6 +23,22 @@ export function rainFront(world) {
 // Small irregular impacts, reconstructed from the clock so the first taps
 // heard from the cabin coincide with the specks breaking on its roof.
 export const TAP_INTERVAL = .34;
+
+// A shrinking reservoir skips slots instead of changing a falling
+// drop's velocity halfway to the ground. Sound uses the same impact.
+export function eaveDrop(world, index, seconds) {
+  const { wetness, rain } = world;
+  const strength = Math.max(Math.max(0, (wetness - .20) * 1.25) * (.35 + rain * .65),
+    (world.weatherStory?.drip ?? 0) * (.25 + wetness * .75));
+  if (strength < .015) return null;
+  const offset = index * .43;
+  const slot = Math.floor(seconds / 2.5 + offset);
+  const weight = smooth(0, .18, strength - .83 * random(slot * 3 + index));
+  if (weight < .01) return null;
+  const hit = (slot - offset) * 2.5 + .70;
+  return { hit, weight, fall: 1 - (hit - seconds) / .70 };
+}
+
 const random = n => {
   const v = Math.sin(n * 79.13 + 8.7) * 12791.389;
   return v - Math.floor(v);

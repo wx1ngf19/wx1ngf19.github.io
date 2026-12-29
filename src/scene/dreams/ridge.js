@@ -94,7 +94,8 @@ function palette(world) {
   const nightLight = 1 - world.daylight;
   const carriedLight = world.dream?.kind === 'return' ? world.dream.strength * nightLight : 0;
   const day = world.daylight * (1 - world.coverage * .16) + carriedLight * .22;
-  const mist = Math.min(.85, .085 + world.fog * .88 + world.rain * .24);
+  const mist = Math.min(.88, .105 + world.fog * .88 + world.rain * .24
+    + .15 * world.climate[3] + .12 * world.weatherStory.clearing + .24 * world.snowfall);
   const sky = world.skyTint;
   const light = world.moonlight;
   const growthState = islandGrowth(world);
@@ -113,7 +114,8 @@ function palette(world) {
     return 'rgb(' + [red, green, blue].map((v, i) => Math.round(mix(v, sky[i] * 255, mist))) + ')';
   }
   return {
-    shadow: tint(30, 57, 69), rock: tint(52, 79, 85), seam: tint(84, 107, 106),
+    shadow: tint(38, 63, 73), rock: tint(54, 79, 86), seam: tint(74, 97, 99),
+    berry: tint(196, 103, 58),
     forest: tint(38 + dry * 19, 77 - 10 * water, 75 - dry * 14),
     mist: tint(67 + dry * 41, 100 + 10 * spring - 12 * water, 93 - dry * 18),
     crowns: tint(91 + dry * 58 + spring * 14, 119 + spring * 17, 96 - dry * 28),
@@ -125,7 +127,7 @@ function palette(world) {
     sunlit: tint(254, 246 - 39 * flush, 220 - 25 * flush, 1),
     heath: tint(88 + 90 * dry + 13 * spring, 118 - 36 * dry, 91 - 38 * dry),
     tips: tint(149 + 78 * dry + 36 * spring, 169 - 41 * dry + 17 * spring, 115 - 49 * dry + 46 * spring),
-    ice: tint(204, 225, 227), foam: tint(169, 206, 203),
+    ice: tint(194, 215, 218), foam: tint(156, 191, 193),
     carriedLight, growth: growthState,
   };
 }
@@ -185,7 +187,8 @@ function heath(ctx, colors, wind, time, coast) {
   }
 }
 
-function timber(ctx, colors, wind, time, coast) {
+function timber(ctx, colors, wind, time, world) {
+  const { coast, wetness, snowpack, solarView } = world;
   const profile = ridge.map(([x, y]) => [x, y + retreat(x, coast)]);
   // A narrow strip of distant conifers rises behind the basalt ledges.
   for (let row = 0; row < 2; row++) {
@@ -221,6 +224,8 @@ function timber(ctx, colors, wind, time, coast) {
   facet(ctx, colors.forest, [[-75, -13], [-36, -17], [11, -37], [40, -40],
     [77, -31], [113, -15], [65, -22], [12, -17]]);
   heath(ctx, colors, wind, time, coast);
+  ctx.save();
+  ctx.globalAlpha = .64;
   for (let i = 0; i < 33; i++) {
     const x = -130 + 8 * i, y = flank(x, coast) * (.19 + .49 * noise(i * 71));
     const face = 5 + noise(i * 53) * 19;
@@ -236,6 +241,35 @@ function timber(ctx, colors, wind, time, coast) {
     }
     oval(ctx, i % 5 ? colors.forest : colors.crowns, x - 3, y, face * .36, 1.7, -.17);
   }
+  ctx.restore();
+  // Soft skylight fades into the spray at the foot of the cliff. Source
+  // atop keeps the atmosphere inside this plate and the rock fully opaque.
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const air = ctx.createLinearGradient(0, -72, 0, 3);
+  air.addColorStop(0, colors.mist);
+  air.addColorStop(1, colors.foam);
+  ctx.globalAlpha = .105 + .17 * world.climate[3] + wetness * .07;
+  ctx.fillStyle = air;
+  ctx.fillRect(-190,-91,360,100);
+  if (snowpack + wetness > .02) {
+    const gleam = wetness * (.12 + .24 * world.daylight * (world.sunThrough ?? 1));
+    for (let i = 0; i < 68; i++) {
+      const x = -148 + noise(734 + i) * 272;
+      const y = flank(x, coast);
+      const pitch = flank(x + 4, coast) - y;
+      const facing = smooth(-3, 2, solarView[0] * pitch);
+      if (snowpack > .02) {
+        ctx.globalAlpha = snowpack * (.35 + .52 * noise(875 + i));
+        oval(ctx, colors.ice, x, y + 1.3, 3 + 7 * noise(21 + i), 1 + 2 * noise(98 + i), Math.atan(pitch / 4));
+      }
+      if (gleam > .01) {
+        ctx.globalAlpha = gleam * facing * (.22 + .71 * noise(111 + i));
+        oval(ctx, colors.foam, x, y * (.24 + .48 * noise(212 + i)), 1.2 + 3 * noise(177 + i), .72, -.62);
+      }
+    }
+  }
+  ctx.restore();
 }
 
 function eye(ctx, colors, open, stroke) {
@@ -367,7 +401,7 @@ function cascade(ctx, colors, seconds, flow, motion) {
   ctx.save();
   ctx.lineCap = 'round';
   for (const [x, y, dx, depth] of [[51, -34, -4, 13], [46, -21, 1.7, 26]]) {
-    ctx.globalAlpha = flow * .61;
+    ctx.globalAlpha = flow * .33;
     ctx.fillStyle = colors.foam;
     ctx.beginPath();
     ctx.moveTo(x - 1, y);
@@ -381,7 +415,7 @@ function cascade(ctx, colors, seconds, flow, motion) {
       const q = t - Math.floor(t);
       const px = x + dx * (2 - q) * q + flow * (noise(53 * i) - .5) * 3 * q;
       const py = y + depth * (.28 * q + .72 * q * q);
-      ctx.globalAlpha = flow * Math.sin(Math.PI * q) * .80;
+      ctx.globalAlpha = flow * Math.sin(Math.PI * q) * .49;
       ctx.lineWidth = .48 + .57 * q;
       ctx.beginPath();
       ctx.moveTo(px, py);
@@ -389,7 +423,7 @@ function cascade(ctx, colors, seconds, flow, motion) {
       ctx.stroke();
     }
   }
-  ctx.globalAlpha = flow * .69;
+  ctx.globalAlpha = flow * .46;
   oval(ctx, colors.foam, 46, -21, 4, 1.2);
   oval(ctx, colors.foam, 48, -1, 5 + motion * Math.sin(time * 6), 1.7);
   ctx.restore();
@@ -437,7 +471,7 @@ function paintIsland(base, world, motion) {
     hillside.colors = palette(world);
     paint.setTransform(detail, 0, 0, detail, 190 * detail, 100 * detail);
     paint.clearRect(-190, -100, 360, 110);
-    timber(paint, hillside.colors, sampleWind(world, base.position, .72) * motion, world.seconds, world.coast);
+    timber(paint, hillside.colors, sampleWind(world, base.position, .72) * motion, world.seconds, world);
     hillside.stamp = slow;
     hillside.motion = motion;
   }
@@ -626,6 +660,34 @@ function reflect(ctx, canvas, base, shore, w, h, world, motion) {
   ctx.restore();
 }
 
+// Occasionally a leaf clears the last shelf. Its forward speed decays
+// on contact and the same wave that breaks on the rock carries it away.
+function driftingLeaf(ctx, base, w, h, world, motion) {
+  const { growth, silver } = hillside.colors;
+  const autumn = growth.copper * (1 - growth.bare) * (1 - growth.returning);
+  if (autumn < .1 || motion <= .5 || base.awake || world.wind < .33) return;
+  const slot = Math.floor(world.seconds / 31);
+  const t = world.seconds - slot * 31 - 3 - 9 * noise(slot + 245);
+  if (t < 0 || t > 17) return;
+  const [sx, sy] = blossomTip(world, motion, base.position);
+  const q = Math.min(1, t / 10);
+  const afloat = Math.max(0, t - 10);
+  const wind = sampleWind(world, base.position, .72);
+  const x = mix(sx, 174, q) + 14 * (1 - Math.exp(-afloat * 1.4)) + 2 * afloat
+    + Math.sin(q * Math.PI) * Math.sin(12 * q) * (5 + 6 * wind);
+  const wave = sampleSea(world, base.x + x * base.scale, base.y, w, h, motion);
+  const y = mix(sy, -2.6 * wave.height, q * q) + 4 * Math.sin(16 * q) * Math.sin(q * Math.PI);
+  const bob = mix(Math.cos(37 * q), .25 * wave.slope, smooth(.89, 1, q));
+  ctx.save();
+  ctx.globalAlpha *= autumn * smooth(.33,.65,world.wind) * smooth(0,2,t) * (1 - smooth(12,17,t)) * .78;
+  oval(ctx, silver, x, y, 1.8, .62 + .36 * Math.sin(28 * q), bob);
+  if (afloat > 0 && afloat < 1.6) {
+    ctx.globalAlpha *= .34 * (1 - afloat / 1.6);
+    oval(ctx, silver, 174, y + .72, 1 + 6 * afloat, .55);
+  }
+  ctx.restore();
+}
+
 export function drawRidge(ctx, w, h, world, motion = 1) {
   if (!world.memory) return;
   const base = pose(w, h, world, motion);
@@ -654,5 +716,24 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
   }
   ctx.restore();
   surf(ctx, shore, base, world, motion);
+  if (world.memory.bloom) driftingLeaf(ctx, base, w, h, world, motion);
+  const vapor = (world.weatherStory.clearing * .62 + world.climate[3] + world.fog * .42)
+    * (1 - awake) * (1 - world.wind * .55);
+  if (vapor > .025) {
+    const opacity = ctx.globalAlpha;
+    for (let i = 0; i < 5; i++) {
+      const phase = world.seconds * (.11 + .015 * i) + i * 4;
+      ctx.save();
+      ctx.translate(-144 + i * 67 + 39 * Math.sin(phase * .43) * motion, -6 - i * 4 + 6 * Math.cos(phase) * motion);
+      ctx.scale(1, .13 + i * .024);
+      const bank = ctx.createRadialGradient(0,0,0,0,0,113);
+      bank.addColorStop(0, hillside.colors.foam);
+      bank.addColorStop(1, 'transparent');
+      ctx.globalAlpha = opacity * .26 * vapor;
+      ctx.fillStyle = bank;
+      ctx.fillRect(-113,-113,226,226);
+      ctx.restore();
+    }
+  }
   ctx.restore();
 }

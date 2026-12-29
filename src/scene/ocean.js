@@ -9,9 +9,9 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   vec2 water = vec2(p.x * 2.3 / (depth + 0.13), 0.96 / (depth + 0.047));
   vec2 windHeading = vec2(cos(uWind.x), sin(uWind.x));
   vec2 screenPosition = vec2(p.x / aspect + 0.5, 1.0 - p.y);
-  float gustSpace = dot(screenPosition - vec2(0.5, 0.75), windHeading) * 5.0;
+  float gustSpace = dot(screenPosition - vec2(0.5, 0.75), vec2(2.3 * windHeading.x, 10.0 + 2.0 * windHeading.y));
   float front = pow(0.5 + 0.5 * cos(uWind.z - gustSpace), 4.0);
-  float wind = clamp(uWeather.z * 0.72 + front * uWind.w * 0.40, 0.0, 1.0);
+  float wind = clamp(uWeather.z * 0.66 + front * uWind.w * 0.62, 0.0, 1.0);
   float energy = min(1.0, uSea.x + 0.97 * wind) * (0.38 + 0.62 * uMotion);
   float amplitude = 0.18 + 0.82 * energy;
   float bend = sin(water.x * 0.91 + water.y * 0.31 + 0.72 * uWaves.x)
@@ -53,13 +53,35 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   // short glints become visible inside it.
   color *= 1.0 - front * uWind.w * (0.045 + day * 0.040);
 
+  // Add signed wave packets before lighting, so crossing troughs can
+  // cancel crests. Their combined slope also displaces the sky reflection.
+  float pulse = 0.0;
+  vec2 gradient = vec2(0.0);
+  if (uTime - uRipple[0].z < 4.0) {
+    for (int i = 0; i < 4; ++i) {
+      vec3 hit = uRipple[i];
+      float age = uTime - hit.z;
+      if (age < 0.0 || age >= 4.0) continue;
+      vec2 off = p - vec2((hit.x - .5) * aspect, hit.y);
+      off.y *= 1.55 + 1.5 * smoothstep(.025, .20, hit.y);
+      float r = length(off);
+      float wave = r - age * .112 + .009 * chop + .005 * lift;
+      float envelope = exp(-square(wave * 23.) - age * (1.14 + .48 * roughness));
+      float angle = wave * 121. - age * 2.;
+      pulse += sin(angle) * envelope;
+      gradient += cos(angle) * envelope * off / max(.004, r);
+    }
+    pulse = clamp(pulse, -1.0, 1.0) * (.72 + .28 * fleck);
+  }
+
   if (uReflectionReady > 0.5) {
     // A compressed oblique view of the sky, perturbed by two wave scales.
     // The horizon remains pinned; there is no straight, moving mirror seam.
     float reflectionHeight = horizon + depth * (2.15 + roughness * 0.40 + uRings.x * 0.64);
     vec2 tilt = vec2((longSlope * 0.18 - crossSlope * 0.24 + chop * 0.45) * amplitude / max(aspect, 0.35),
       slope + lift * 0.22) * (0.006 + depth * 0.29);
-    vec2 reflectedUV = vec2(p.x / aspect + 0.5, reflectionHeight) + tilt;
+    vec2 reflectedUV = vec2(p.x / aspect + 0.5, reflectionHeight) + tilt
+      + gradient * vec2(.012 / aspect, .025);
     float skyFloor = min(0.98, horizon + uReflectionTexelY * 1.5);
     reflectedUV = clamp(reflectedUV, vec2(0.002, skyFloor), vec2(0.998, 0.985));
     vec2 blur = vec2((grain - 0.5) * (0.008 + depth * 0.036) / max(aspect, 0.35),
@@ -132,22 +154,17 @@ vec3 ocean(vec2 p, float aspect, float depth) {
 
   if (uTrace.x > 0.001) color += uTrace.x * lostShore(p, aspect, depth, crest, chop, fleck);
 
-  float age = uTime - uRipple.z;
-  if (age >= 0.0 && age < 5.0) {
-    vec2 center = vec2((uRipple.x - 0.5) * aspect, uRipple.y);
-    vec2 offset = (p - center) * vec2(1.0, 1.7);
-    float radius = length(offset);
-    float ring = max(sin((radius - age * 0.13) * 100.0), 0.0);
-    float envelope = exp(-square((radius - age * 0.13) * 19.0)) * exp(-age * 1.1);
-    color += mix(vec3(0.13, 0.22, 0.24), vec3(0.31, 0.45, 0.43), day) * ring * envelope * 0.32;
+  if (abs(pulse) > .001) {
+    color *= 1.0 + .19 * min(0.0, pulse);
+    color += mix(vec3(.050,.091,.112), vec3(.13,.18,.17), day) * max(0.0, pulse);
     if (uPhenomena.z > 0.001) {
       // Tiny, scattered organisms light up in the spreading disturbance.
-      vec2 cells = offset * vec2(210.0, 250.0);
+      vec2 cells = p * vec2(210.0, 410.0);
       vec2 id = floor(cells);
       vec2 spot = fract(cells) - vec2(0.18 + hash(id + 4.0) * 0.64, 0.18 + hash(id + 17.0) * 0.64);
       float motes = exp(-dot(spot, spot) * 56.0) * smoothstep(0.69, 0.94, hash(id + 39.0));
-      float wake = exp(-square((radius - age * 0.10) * 24.0)) * exp(-age * 1.05);
-      float glimmer = 0.55 + 0.45 * sin(age * 6.0 + hash(id) * 6.28318);
+      float wake = abs(pulse);
+      float glimmer = 0.55 + 0.45 * sin(uTime * 6.0 + hash(id) * 6.28318);
       color += vec3(0.018, 0.43, 0.64) * motes * wake * glimmer * uPhenomena.z * 0.90;
     }
   }

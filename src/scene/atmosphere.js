@@ -158,7 +158,35 @@ function drawRoofRain(ctx, width, height, world, motion, slant) {
   }
 }
 
+function flurries(ctx, width, height, world, motion) {
+  const weight = smooth(.001, .36, world.snowfall) * (1 - (world.anomaly?.strength ?? 0));
+  if (weight < .005 || world.dream?.kind === 'snow') return;
+  const seconds = world.seconds * Math.max(.25, motion);
+  const wind = sampleWind(world, .5, .8);
+  const count = Math.floor(58 + 134 * world.detail);
+  ctx.save();
+  ctx.fillStyle = '#dde9ec';
+  for (let layer = 0; layer < 3; ++layer) {
+    const size = .45 + layer * .43;
+    ctx.globalAlpha = weight * (.22 + .35 * world.daylight + .16 * world.moonlight) * (.62 + .19 * layer);
+    ctx.beginPath();
+    for (let i = layer; i < count; i += 3) {
+      const flake = rainSeeds[i];
+      const phase = flake.y + seconds * .079 * size * flake.speed;
+      const h = mod(phase, 1);
+      const y = (1.06 * h - .03) * height;
+      const x = mod(width * (flake.x + Math.floor(phase) * .37) + 155 * h
+        + (8 + wind * 24) * Math.sin(phase * 8 + i) + 34 * wind * h, width + 16) - 8;
+      ctx.moveTo(x + size, y);
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function drawRain(ctx, width, height, world, motion = 1) {
+  if (world.snowfall > .001) flurries(ctx, width, height, world, motion);
   if (world.rain < .0001) return;
   const wind = sampleWind(world, .5) * Math.cos(world.gust?.[0] ?? 0);
   const slant = .05 + wind * .54;

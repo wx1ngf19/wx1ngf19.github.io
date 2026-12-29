@@ -22,7 +22,7 @@ varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
 uniform vec2 uWaterSources;
 uniform float uTime, uMotion;
-uniform vec3 uRipple, uSun;
+uniform vec3 uRipple[4], uSun, uLunarLight;
 uniform vec4 uMoon, uWorld, uWeather, uWaves, uCosmos, uPhenomena, uSkyFlow, uCloudForm;
 uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
@@ -261,8 +261,9 @@ vec3 sky(vec2 p, float aspect) {
   float mr = length(m);
   if (mr < 1.0 && uMoon.w > -0.02 && uEclipse.w < 0.01) {
     float z = sqrt(max(0.0, 1.0 - mr * mr));
-    float lit = max(0.0, dot(vec3(m, z), vec3(sin(uMoon.z), 0.0, -cos(uMoon.z))));
-    vec3 moonColor = vec3(0.68, 0.73, 0.71) * (0.07 + lit * 0.85);
+    float lit = max(0.0, dot(vec3(m, z), uLunarLight));
+    vec3 moonColor = vec3(0.68, 0.73, 0.71) * (0.07 + lit * 0.85)
+      + vec3(.031,.042,.058) * (1.0 - uLunarLight.z) * night;
     float lunarOpacity = (1.0 - smoothstep(0.89, 1.0, mr)) * (night * 0.94 + (1.0 - night) * lit * 0.34);
     color = mix(color, max(air, moonColor), lunarOpacity * (1.0 - smoothstep(0.0, 0.01, uEclipse.w)));
   }

@@ -209,7 +209,7 @@ function flowerShadow(ctx, world, span, elbow, tip, height, growth) {
 }
 
 function sprout(ctx, world, motion, span) {
-  const growth = world.memory.sprout;
+  const growth = world.memory.sprout * (1 - .34 * world.cold - .58 * world.snowpack);
   if (!growth) return;
   const { daylight, seconds, moonlight = 0, coverage = 0 } = world;
   const light = daylight * (1 - .16 * coverage) + moonlight * .26;

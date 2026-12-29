@@ -24,7 +24,6 @@ for (let i = 0; i < BANKS; i++) {
 export function drawStrand(ctx, terrain, world, motion) {
   if (!world.coast) return;
   const { a, b, t } = world.coast;
-  const wind = sampleWind(world, .38, .89) * motion;
   const time = world.seconds;
   const glow = world.daylight + .35 * world.moonlight;
   const visible = ctx.globalAlpha * (.18 + .82 * glow) * (1 - .61 * world.fog);
@@ -37,6 +36,7 @@ export function drawStrand(ctx, terrain, world, motion) {
     const root = terrain.groundAt(x) + y;
     if (root > terrain.height - 2) continue;
     const age = smooth(threshold, threshold + .026, mass);
+    const wind = sampleWind(world, x / terrain.width, .96) * motion;
     const h = Math.min(y - 3, height) * (.36 + .64 * age);
     const sway = Math.sin(1.22 * time - x * .056) + .33 * Math.sin(time * 3.07 + phase);
     const dx = h * (.51 * lean + wind * (.38 + .36 * sway));

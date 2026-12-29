@@ -92,7 +92,12 @@ vec3 cloudLight(vec2 q, vec2 p, float body, float detail, float sunDistance, vec
   vec2 sampleQ = q + dir * 0.14;
   float ahead = noise(sampleQ) * 0.5 + noise(mat2(2.0,-1.0,1.0,2.0) * sampleQ + 13.0) * 0.25 + 0.094;
   float billow = noise(q * 21.0 + vec2(detail, body) * 2.0) - 0.5;
-  float face = smoothstep(-0.065, 0.114, body - ahead + billow * 0.066);
+  // Light that grazes a broken edge can still be blocked by the next
+  // bank. A coarser second step avoids tracing the entire cloud column.
+  float bank = ahead;
+  if (uDetail > .45) bank = mix(ahead, noise(q + dir * .38), .42);
+  float shade = smoothstep(threshold - .08, threshold + .16, bank) * depth;
+  float face = smoothstep(-0.083, 0.135, body - ahead + billow * 0.051);
   float skirt = 1.0 - smoothstep(0.035, 0.17, edge + 0.047 * billow);
   float rim = skirt * (0.21 + 0.79 * face);
   float direct = exp(-sunDistance * 3.0);
@@ -100,7 +105,10 @@ vec3 cloudLight(vec2 q, vec2 p, float body, float detail, float sunDistance, vec
   float thickness = (0.71 * depth + 0.29 * body) * (0.51 + 0.49 * moisture);
   vec3 base = mix(vec3(0.84, 0.90, 0.96), vec3(0.32, 0.415, 0.53), thickness);
   base *= 0.82 + 0.16 * uCloudForm.w + 0.20 * face - storm * 0.22;
-  base += tint * (0.09 * face + rim * (0.22 + 0.53 * direct)) * (1.0 - moisture * 0.62);
+  base *= 1.0 - shade * vec3(.155, .127, .092);
+  float scatter = (1.0 - .76 * shade) * (.12 * face + rim * (.12 + .42 * direct));
+  base += tint * scatter * (1.0 - moisture * .62);
+  base += vec3(.048,.038,.024) * uStory.z * (1.0 - depth) * light;
   color = mix(color, base, day);
 
   // Low banks go violet first. Sunlight lingers on their broken edges,
@@ -130,7 +138,7 @@ vec3 daylightOptics(vec2 p, vec2 sun, float cirrus, vec3 tint) {
     vec2 aperture = sun + fromSun / max(radius, 0.001) * 0.075;
     float apertureH = max(0.0, (aperture.y - ${SEA_LEVEL}) / (1.0 - ${SEA_LEVEL}));
     vec2 apertureUV = lowCloudCoordinates(aperture, apertureH);
-    float apertureBody = fbm(apertureUV) + noise(apertureUV * 3.0) * 0.10;
+    float apertureBody = fbm(apertureUV) + (uDetail < .45 ? .5 : noise(apertureUV * 3.0)) * .10;
     float threshold = 0.76 - uWeather.x * 0.50;
     float gaps = 1.0 - smoothstep(threshold - 0.025, threshold + 0.075, apertureBody);
     float rays = square(gaps);

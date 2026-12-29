@@ -1,5 +1,5 @@
 import { makeCanvas } from '../canvas.js';
-import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
+import { shoreGeometry, treeSway } from '../geometry/shore.js?v=reverie-8';
 import { sampleWind, smooth } from '../../world/time.js?v=reverie-27';
 
 const TAU = Math.PI * 2;
@@ -254,9 +254,8 @@ export function drawDew(ctx, width, height, world, dream) {
     // Right-hand pine tips, following the same gust and branch flutter as camp.
     for (const [index, row] of [[0, 2], [0, 5], [1, 1], [1, 5], [2, 3], [3, 1]]) {
       const { x, base, height: h, phase } = trees[index];
-      const wind = sampleWind(world, x / width), time = world.seconds;
-      const flutter = Math.sin(time * .67 + phase) * .62 + Math.sin(time * 1.13 + phase * .7) * .23;
-      const sway = h * (.010 * Math.cos(world.gust[0]) + .009 * flutter) * wind;
+      const wind = sampleWind(world, x / width, .92), time = world.seconds;
+      const sway = treeSway(h, phase, time, wind, Math.cos(world.gust[0]));
       const down = .09 + row * .073;
       const px = x + sway * (1 - down) ** 2 + h * (.025 + down * .22) * .91;
       const py = base - h * (1 - down - .084) - Math.sin(time * 1.7 + row * .9 + phase) * h * .0018 * wind;

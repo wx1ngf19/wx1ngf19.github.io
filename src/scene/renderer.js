@@ -1,5 +1,6 @@
 import { createHistory } from '../world/history.js';
 import { createQuality } from './quality.js';
+import { drawMoon, lunarLight } from './moon.js';
 import { createPrograms, compile, vertexSource } from './programs.js';
 import { createEchoes } from './dreams/echoes.js?v=reverie-5';
 import { drawCamp } from './camp.js?v=reverie-31';
@@ -41,7 +42,7 @@ function createPass(gl, program, effect, quality, viewport) {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
   const uniforms = Object.fromEntries([
-    'uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight',
+    'uResolution', 'uPointer', 'uDrift', 'uTime', 'uRipple', 'uSun', 'uMoon', 'uMoonlight', 'uLunarLight',
     'uWorld', 'uWeather', 'uCloudOffset', 'uCloudForm', 'uGalaxy', 'uCosmos', 'uBand',
     'uBandDetail', 'uGalaxyShape', 'uGalaxyPose', 'uPhenomena', 'uSkyFlow', 'uMotion', 'uDetail',
     'uWaves', 'uWonder', 'uWonderPose', 'uWind', 'uClimate', 'uEclipse', 'uEvents', 'uSeason',
@@ -55,7 +56,7 @@ function createPass(gl, program, effect, quality, viewport) {
   const sea = gl.getUniformLocation(program, 'uSea');
   const whaleUniform = gl.getUniformLocation(program, 'uWhale');
   let viewportWidth = 1, viewportHeight = 1;
-  // The sea borrows one small image of the actual sky, four times a second.
+  // The sea borrows a small sky image at an adaptive rate and on flashes.
   // This avoids evaluating the atmospheric shader again for every water pixel.
   const echoes = createEchoes(gl, program);
   const reflection = gl.createTexture();
@@ -65,7 +66,8 @@ function createPass(gl, program, effect, quality, viewport) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   let mirrorWidth = 1, mirrorHeight = 1, mirrorReady = false;
-  let lastReflection = -100, lastWorldReflection = -100;
+  let shareSky = false;
+  let lastReflection = -100, lastWorldReflection = -100, reflectedFlash = 0;
   let bellLens;
 
   return {
@@ -83,8 +85,11 @@ function createPass(gl, program, effect, quality, viewport) {
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       gl.viewport(0, 0, canvas.width, canvas.height);
-      mirrorHeight = Math.max(1, Math.min(canvas.height, 256, Math.round(320 * height / width)));
-      mirrorWidth = Math.max(1, Math.min(canvas.width, 384, Math.round(mirrorHeight * width / height)));
+      // At the two lowest resolutions, the visible sky can *be* the
+      // reflection pass. Encounters that distort the horizon need both.
+      shareSky = !effect && quality.settings.detail < .60;
+      mirrorHeight = shareSky ? canvas.height : Math.max(1, Math.min(canvas.height, 256, Math.round(320 * height / width)));
+      mirrorWidth = shareSky ? canvas.width : Math.max(1, Math.min(canvas.width, 384, Math.round(mirrorHeight * width / height)));
       gl.uniform1f(uniforms.uReflectionTexelY, 1 / mirrorHeight);
       gl.bindTexture(gl.TEXTURE_2D, reflection);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, mirrorWidth, mirrorHeight, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
@@ -116,8 +121,10 @@ function createPass(gl, program, effect, quality, viewport) {
       gl.uniform1f(uniforms.uTime, time);
       gl.uniform2f(uniforms.uPointer, pointer.x, pointer.y);
       gl.uniform2f(uniforms.uDrift, drift.x, drift.y);
-      gl.uniform3f(uniforms.uRipple, ripple.x, ripple.y, ripple.time);
+      gl.uniform3fv(uniforms.uRipple, ripple);
       const aspect = viewportWidth / viewportHeight;
+      world.lunarLight = lunarLight(world, aspect);
+      gl.uniform3f(uniforms.uLunarLight, ...world.lunarLight);
       const sun = projectSun(world, aspect);
       if (event?.kind === 'perihelion') {
         sun[0] = event.position;
@@ -180,19 +187,31 @@ function createPass(gl, program, effect, quality, viewport) {
       gl.uniform4f(sea, ...seaForcing(world));
       gl.uniform1f(uniforms.uMotion, motion);
       gl.uniform1f(uniforms.uDetail, world.detail);
-      if (scene.fold < .48 && (time - lastReflection >= quality.settings.reflection || Math.abs(world.seconds - lastWorldReflection) > 1)) {
-        // Reuse the back buffer with the same format and attachments as the
-        // main pass. The small viewport is overwritten before presentation.
+      const flash = world.lightning * motion;
+      const relight = Math.abs(flash - reflectedFlash) > .065 || (flash < .005 && reflectedFlash > .005);
+      const refresh = scene.fold < .48 && (relight || time - lastReflection >= quality.settings.reflection
+        || Math.abs(world.seconds - lastWorldReflection) > 1);
+      const split = refresh && shareSky;
+      if (refresh) {
+        // Include one overlapping row to cover subpixel rounding. When
+        // split, the second draw only paints the sea below the shared sky.
+        const line = split ? Math.floor(canvas.height * SEA_LEVEL) : 0;
+        if (split) {
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(0, line, canvas.width, canvas.height - line);
+        }
         gl.bindTexture(gl.TEXTURE_2D, reflection);
         gl.viewport(0, 0, mirrorWidth, mirrorHeight);
-        gl.uniform2f(uniforms.uResolution, aspect * mirrorHeight, mirrorHeight);
+        gl.uniform2f(uniforms.uResolution, split ? mirrorWidth : aspect * mirrorHeight, mirrorHeight);
         gl.uniform1f(uniforms.uPass, 1);
         gl.uniform1f(uniforms.uReflectionReady, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, mirrorWidth, mirrorHeight);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, line, 0, line, mirrorWidth, mirrorHeight - line);
+        if (split) gl.scissor(0, 0, canvas.width, line + 1);
         mirrorReady = true;
         lastReflection = time;
         lastWorldReflection = world.seconds;
+        reflectedFlash = flash;
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(uniforms.uResolution, aspect * canvas.height, canvas.height);
@@ -201,6 +220,7 @@ function createPass(gl, program, effect, quality, viewport) {
       gl.uniform1f(uniforms.uPass, 0);
       gl.uniform1f(uniforms.uReflectionReady, mirrorReady ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (split) gl.disable(gl.SCISSOR_TEST);
     },
     refract(ctx, event, motion) {
       if (event?.kind === 'bell' && event.t > 19 && event.t < 86) {
@@ -310,7 +330,8 @@ export function createUniverse(surface, starCanvas, options, publish) {
   function startGraphics() {
     started = true;
     try {
-      programs = createPrograms(surface, (gl, program, effect) => createPass(gl, program, effect, quality, viewport));
+      programs = createPrograms(surface, (gl, program, effect) => createPass(gl, program, effect, quality, viewport),
+        world.dream?.kind);
     } catch (error) {
       console.warn('WebGL unavailable.', error.message);
     }
@@ -337,7 +358,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
   const pointer = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
   const drift = { x: 0, y: 0 };
-  const ripple = { x: 0.5, y: 0.2, time: -100 };
+  const ripple = new Float32Array(12).fill(-100);
   const starlight = { x: 0.5, y: 0.5, time: -100 };
 
   function prepareStars(celestial) {
@@ -469,7 +490,10 @@ export function createUniverse(surface, starCanvas, options, publish) {
     drawLibrary(context, width, height, world, motionAmount, starVisibility * flicker * (1 - (event?.strength ?? 0)));
     signature.draw(context, width, height, time, world, motionAmount, visible);
     if (lens) context.restore();
-    if (moonMask) context.restore();
+    if (moonMask) {
+      context.restore();
+      drawMoon(context, width, height, world, scene);
+    }
 
     const lightAge = time - starlight.time;
     if (lightAge >= 0 && lightAge < 2.4) {
@@ -632,8 +656,12 @@ export function createUniverse(surface, starCanvas, options, publish) {
     world.aurora *= 1 - veil * .8;
     world.nightCloud *= 1 - veil;
     const celestial = world.celestial || DEFAULT_NIGHT;
-    // world selects its next night at noon, while stars are hidden, not midnight.
-    if (celestial.nightIndex !== preparedNightIndex || width !== preparedWidth || height !== preparedHeight) prepareStars(celestial);
+    // In daylight keep the catalogue off the startup path. It is still
+    // prepared before dusk, or immediately for a night or eclipse arrival.
+    if ((time > 3 || world.starLight > .001)
+        && (celestial.nightIndex !== preparedNightIndex || width !== preparedWidth || height !== preparedHeight)) {
+      prepareStars(celestial);
+    }
     // The shared clock keeps running even when the tab or browser is closed.
     drift.x = (Math.sin(world.seconds * .055) * .055 + Math.sin(world.seconds * .017) * .025) * motionAmount;
     drift.y = Math.sin(world.seconds * .046) * .033 * motionAmount;
@@ -716,7 +744,8 @@ export function createUniverse(surface, starCanvas, options, publish) {
     anomalies.clear();
     seaTouch.clear();
     signature.clear();
-    ripple.time = starlight.time = -100;
+    ripple.fill(-100);
+    starlight.time = -100;
     target.x = target.y = pointer.x = pointer.y = 0;
   }
 
@@ -743,6 +772,9 @@ export function createUniverse(surface, starCanvas, options, publish) {
     resume();
   });
   resize();
+  // The offscreen worker can start immediately after posting its preview.
+  // Keep a paint opportunity before requesting WebGL on the main thread.
+  if (active && typeof document === 'undefined') startGraphics();
   resume();
 
   return {
@@ -766,10 +798,14 @@ export function createUniverse(surface, starCanvas, options, publish) {
       const screenX = x * width, screenY = (1 - y) * height;
       if (y < SEA_LEVEL && screenY >= shoreGeometry(width, height).groundAt(screenX)) return;
       seaTouch.add(screenX, screenY, time, world, width, height);
-      const effect = y < SEA_LEVEL ? ripple : starlight;
-      effect.x = x;
-      effect.y = y;
-      effect.time = time;
+      if (y < SEA_LEVEL) {
+        ripple.copyWithin(3, 0, 9);
+        ripple.set([x, y, time]);
+      } else {
+        starlight.x = x;
+        starlight.y = y;
+        starlight.time = time;
+      }
     },
     setMotionAmount(value) {
       frozenFrame = null;

@@ -39,7 +39,7 @@ export function compile(gl, type, source) {
   return shader;
 }
 
-export function createPrograms(canvas, createPass) {
+export function createPrograms(canvas, createPass, initialScene) {
   const gl = canvas.getContext('webgl', {
     alpha: false, antialias: false, depth: false, stencil: false,
     powerPreference: 'low-power', preserveDrawingBuffer: false,
@@ -64,6 +64,9 @@ export function createPrograms(canvas, createPass) {
     return null;
   });
   let current;
+  // Link the visible program while the history worker is still baking
+  // the first tide. select() adopts this slot when the archive arrives.
+  request(programFor(initialScene) || 'coast');
 
   function request(kind) {
     if (slots.has(kind)) return;

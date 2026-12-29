@@ -1,8 +1,8 @@
 import { cabinGeometry as house, cabinShadowVertices, entryGeometry } from './geometry/cabin.js?v=reverie-8';
-import { shoreComposition, foregroundFrame } from './geometry/shore.js?v=reverie-8';
+import { shoreComposition, foregroundFrame, treeSway } from './geometry/shore.js?v=reverie-8';
 import { groundLights, lightAt, projectShadow, shadowHull } from './lighting.js?v=reverie-26';
 import { drawWetGround, drawWetRoof } from './shore-effects.js?v=reverie-23';
-import { cabinLife, drawCabinWindows } from './cabin-life.js?v=reverie-2';
+import { cabinLife, drawCabinWindows, drawNest } from './cabin-life.js?v=reverie-2';
 import { drawTidalSecrets } from './tidal-secrets.js?v=reverie-8';
 import { drawAfternoonGround, drawAfternoonFlight } from './dreams/afternoon.js?v=reverie-1';
 import { drawStrand } from './strand.js?v=reverie-5';
@@ -38,7 +38,9 @@ function skyLight(world) {
   const intensity = tint ? dream.strength * (.52 + .07 * Math.cos(seconds * .42)) : 0;
   const color = tint ? blend([255, 212, 151], tint, dream.strength)
     : blend([171, 217, 242], [255, 206, 135], clamp((twilight || 0) + (daylight || 0) * .64));
-  return { color, amount: (light * clear + intensity) * .75 };
+  const flash = world.lightning || 0;
+  return { color: blend(color, [184, 208, 245], flash),
+    amount: clamp((light * clear + intensity) * .75 + flash * .55) };
 }
 
 function rgb(values) {
@@ -86,10 +88,22 @@ function conditions(world) {
     waves: world.waves,
     solarView: world.solarView,
     weatherStory: world.weatherStory,
+    cloudForm: world.cloudForm,
+    cloudOffset: world.cloudOffset,
+    detail: world.detail,
     coast: world.coast,
     dream: world.dream,
     skyLight: skyLight(world),
     gust: world.gust,
+    season: world.season ?? 0,
+    scale: 1,
+    motion: 0,
+    cold: world.cold ?? 0,
+    snowpack: world.snowpack ?? 0,
+    lightning: world.lightning ?? 0,
+    sunThrough: world.sunThrough ?? 1,
+    spring: smooth(.10,.24,world.season ?? 0) * (1 - smooth(.30,.47,world.season ?? 0)),
+    autumn: smooth(.53,.72,world.season ?? 0) * (1 - smooth(.80,.96,world.season ?? 0)),
     dew: clamp(world.dew ?? 0),
     frost: clamp(world.frost ?? 0),
     skyTint,
@@ -114,13 +128,8 @@ function glow(ctx, x, y, radius, stops, stretch = 1) {
   ctx.restore();
 }
 
-function treeSway(height, phase, time, wind, direction) {
-  const flutter = Math.sin(time * .67 + phase) * .62 + Math.sin(time * 1.13 + phase * .7) * .23;
-  return height * (.010 * direction + .009 * flutter) * wind;
-}
-
-function windHere(world, x) {
-  return sampleWind(world, x * world.windScale, 1);
+function windHere(world, x, depth = 1) {
+  return sampleWind(world, x * world.windScale, depth);
 }
 
 function windDirection(world) {
@@ -129,7 +138,10 @@ function windDirection(world) {
 
 function pine(ctx, x, base, height, phase, time, world, distant = false) {
   const sway = treeSway(height, phase, time, world.wind, windDirection(world));
-  const tone = distant ? material([12, 24, 29], [65, 91, 78], world, 1.3) : material([4, 12, 17], [33, 65, 44], world, .6);
+  const tone = distant ? material([12, 24, 29], [65, 91, 78], world, 1.3) : material([5, 14, 19], [35, 64, 49], world, .6);
+  const shade = material([2,9,15], [21,43,40], world);
+  const snow = material([31,46,55], [204,219,221], world);
+  const needles = material([10,22,26], [66 + 37 * world.spring, 97 + 26 * world.spring, 69], world);
   const trunk = distant ? material([17, 29, 32], [81, 87, 64], world, 1.3) : material([10, 20, 24], [78, 76, 52], world, .6);
   const branchLight = material([36, 39, 30], [74, 105, 62], world, .6, [80, 68, 39]);
   const { color, amount } = world.skyLight;
@@ -147,45 +159,56 @@ function pine(ctx, x, base, height, phase, time, world, distant = false) {
     const left = tip - spread * (1 + uneven);
     const crown = y - height * .065;
     const end = y + height * .061 - flutter;
-    const points = [
-      [tip, crown],
-      [tip - spread * .58, y + flutter],
-      [tip - spread * .40, y - height * .007],
-      [left, y + height * .069 + flutter],
-      [tip - spread * .38, y + height * .049],
-      [tip - spread * .67, y + height * .088 + flutter],
-      [tip, y + height * .045],
-      [tip + spread * .91, y + height * .084 - flutter],
-      [tip + spread * .50, y + height * .048],
-      [right, end],
-      [tip + spread * .48, y - height * .008],
-      [tip + spread * .62, y - flutter],
-    ];
-    polygon(ctx, points, tone);
-    if (strength > .006) {
-      ctx.save();
-      ctx.globalAlpha *= strength * (1 - down * .66);
-      ctx.strokeStyle = rim;
-      ctx.lineWidth = .76;
+    const ly = y + height * .069 + flutter;
+    const edge = Math.sin(row * 8.73 + phase * 4);
+    const h = height * (.013 + .005 * edge);
+    // Arched sprays overlap irregularly. Each pale face narrows into
+    // its own needles, with a darker pocket underneath the tier.
+    ctx.beginPath();
+    ctx.moveTo(tip, crown);
+    ctx.quadraticCurveTo(tip - .32 * spread, y + h * edge, left, ly);
+    ctx.lineTo(left + .32 * spread, ly - .7 * h);
+    ctx.lineTo(tip - .75 * spread, ly + h);
+    ctx.quadraticCurveTo(tip, y + h * (1 + edge), tip + .91 * spread, end + height * .023);
+    ctx.lineTo(right - .29 * spread, end - h * .56);
+    ctx.lineTo(right, end);
+    ctx.quadraticCurveTo(tip + .28 * spread, y - edge * h, tip, crown);
+    ctx.fillStyle = tone;
+    ctx.fill();
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * (.21 + .09 * edge);
+    polygon(ctx, [[left, ly], [tip - .19 * spread, y + h * .4], [tip + .78 * spread, end + h],
+      [tip + .24 * spread, end - h], [tip - .31 * spread, ly - h * .8]], shade);
+    const side = (world.solarView?.[0] ?? 1) > 0 ? 1 : -1;
+    const sideX = side > 0 ? right : left, sideY = side > 0 ? end : ly;
+    const light = .12 + strength * .47 + world.spring * .13;
+    ctx.globalAlpha = alpha * light * (.7 + .24 * edge);
+    polygon(ctx, [[sideX,sideY], [tip + side * spread * .38, y - h * .31],
+      [tip + side * spread * .22, y + h], [sideX - side * spread * .38, sideY - h * .6]],
+      world.lightning > .08 ? rim : needles);
+    if ((!distant || world.snowpack > .04) && spread * world.scale > 4) {
       ctx.beginPath();
-      ctx.moveTo(...points[9]);
-      ctx.lineTo(...points[10]);
-      if (row < 4) { ctx.moveTo(...points[11]); ctx.lineTo(...points[0]); }
-      ctx.stroke();
-      ctx.globalAlpha *= .23;
-      polygon(ctx, [points[9], points[10], [tip + spread * .48, end - height * .036]], rim);
-      ctx.restore();
+      const count = world.detail < .45 || spread * world.scale < 14 ? 4 : 7;
+      for (let i = 0; i < count; ++i) {
+        const bias = Math.sin(i * 7.23 + phase + row * 23);
+        const amount = .26 + .56 * i / (count - 1) + bias * .096;
+        const dx = (i % 2 ? left : right) - tip;
+        const px = tip + amount * dx;
+        const py = y - h * 1.6 + ((i % 2 ? ly : end) - y + 1.6 * h) * amount;
+        ctx.moveTo(px + dx * .12, py + h * .6);
+        ctx.quadraticCurveTo(px, py - h * (1.3 + .7 * bias), px - dx * .21, py - h);
+        ctx.lineTo(px, py + h * .55);
+      }
+      ctx.globalAlpha = alpha * (.17 + world.spring * .14 + .09 * edge);
+      ctx.fillStyle = branchLight;
+      ctx.fill();
+      if (world.snowpack > .04) {
+        ctx.globalAlpha = alpha * world.snowpack * (.41 + .15 * edge);
+        ctx.fillStyle = snow;
+        ctx.fill();
+      }
     }
-    if (!distant && (row > 6 || world.daylight > .05)) {
-      ctx.strokeStyle = branchLight;
-      ctx.lineWidth = .65;
-      ctx.globalAlpha *= .35 + world.daylight * .27;
-      ctx.beginPath();
-      ctx.moveTo(tip + spread * .50, y + height * .048);
-      ctx.lineTo(tip + spread * .91, y + height * .084 - flutter);
-      ctx.stroke();
-      ctx.globalAlpha /= .35 + world.daylight * .27;
-    }
+    ctx.globalAlpha = alpha;
   }
 }
 
@@ -225,7 +248,7 @@ const tufts = [
 ];
 
 function drawGrasses(ctx, terrain, world, time) {
-  const green = material([11, 24, 24], [74, 96, 60], world, .5);
+  const green = material([11, 24, 24], [74 + 51 * world.autumn, 96 + 26 * world.spring, 60], world, .5);
   const straw = material([24, 34, 32], [168, 158, 102], world, .65);
   const shade = material([5, 14, 17], [38, 54, 43], world, .4);
   const alpha = ctx.globalAlpha;
@@ -273,8 +296,8 @@ function drawGrasses(ctx, terrain, world, time) {
 function shore(ctx, terrain, x, y, size, flicker, world, time) {
   const { width, height, points, groundAt } = terrain;
   const earth = ctx.createLinearGradient(0, height * .80, 0, height);
-  earth.addColorStop(0, material([11, 21, 25], [83, 99, 73], world, .5));
-  earth.addColorStop(.55, material([7, 15, 20], [59, 71, 59], world, .35));
+  earth.addColorStop(0, material([11, 21, 25], [83 + 31 * world.autumn, 99 + 14 * world.spring, 73], world, .5));
+  earth.addColorStop(.55, material([7, 15, 20], [59 + 21 * world.autumn, 71 + 12 * world.spring, 59], world, .35));
   earth.addColorStop(1, material([4, 11, 16], [41, 55, 48], world, .25));
   polygon(ctx, [...points, [0, height]], earth);
 
@@ -316,7 +339,7 @@ function shore(ctx, terrain, x, y, size, flicker, world, time) {
 
 function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWidth) {
   const casters = terrain.trees.map(tree => {
-    const sway = treeSway(tree.height, tree.phase, time, windHere(world, tree.x), windDirection(world));
+    const sway = treeSway(tree.height, tree.phase, time, windHere(world, tree.x, tree.distant ? .88 : .92), windDirection(world));
     return { x: tree.x, y: tree.base,
       vertices: [[0, 0], [-.18, .17], [-.11, .45], [-.055, .73], [0, 1],
         [.055, .73], [.11, .45], [.18, .17]].map(([x, h]) =>
@@ -346,8 +369,20 @@ function drawGroundShadows(ctx, terrain, layout, lights, time, world, viewportWi
     gradient.addColorStop(0, 'rgba(2, 11, 16, .85)');
     gradient.addColorStop(.78, 'rgba(2, 11, 16, .40)');
     gradient.addColorStop(1, 'rgba(2, 11, 16, 0)');
-    ctx.globalAlpha = opacity * light.alpha * falloff;
+    // A broad sky softens the shadow away from its contact. Shear two
+    // faint copies about the foot, keeping the root in the same place.
+    const alpha = opacity * light.alpha * falloff;
+    const length = Math.hypot(tip[0] - caster.x, tip[1] - caster.y);
+    const soft = length > 44 && alpha > .02 && !caster.fire && light.kind !== 'fire';
+    ctx.globalAlpha = alpha * (soft ? .36 : 1);
     polygon(ctx, points, gradient);
+    if (soft) {
+      const spread = Math.min(.065, 12 / length);
+      ctx.globalAlpha = alpha * .23;
+      for (const sign of [-spread, spread]) {
+        polygon(ctx, points.map(([x,y]) => [x - sign * (y - caster.y), y + sign * (x - caster.x)]), gradient);
+      }
+    }
   }
   ctx.restore();
 }
@@ -363,6 +398,22 @@ function cabin(ctx, { scale, x, y }, world, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
+  // A thin plume is backlit against the needles. Heat lingers after
+  // dawn and the higher curls carry the earlier gust downwind.
+  const draft = (.55 * world.houseLight + .45 * world.cold) * (1 - .72 * world.rain);
+  if (draft > .025) {
+    const mouth = house.chimneyCap;
+    const cx = (mouth[0][0] + mouth[2][0]) * .5, cy = (mouth[0][1] + mouth[2][1]) * .5;
+    const breeze = windHere(world, x + scale * cx, .93);
+    for (let i = 0; i < 10; i++) {
+      const phase = time * .107 + i * .1;
+      const q = phase - Math.floor(phase);
+      const flow = 57 * breeze * q * q + q * 5 * Math.sin(time * .83 - q * 6);
+      const opacity = .115 * draft * (1 - q) * smooth(0, .16, q);
+      glow(ctx, cx + flow, cy - q * (43 - 9 * breeze),
+        2 + q * 11, [[0, `rgba(174,184,187,${opacity})`], [1, 'rgba(174,184,187,0)']], 1.53);
+    }
+  }
 
   if (life.front > .01) {
     // A warm patch on the grass, interrupted by the window mullion.
@@ -415,14 +466,14 @@ function cabin(ctx, { scale, x, y }, world, time) {
   polygon(ctx, house.facade, shelter);
   polygon(ctx, house.side, shelter);
   ctx.strokeStyle = material([11, 24, 25], [71, 79, 61], world, .4);
-  ctx.lineWidth = .7;
+  ctx.lineWidth = .46;
   for (let row = 0; row < 5; row += 1) {
     const by = -34 + row * 7;
     ctx.beginPath(); ctx.moveTo(-43, by); ctx.lineTo(17, by);
     ctx.lineTo(46, by - 11); ctx.stroke();
   }
   ctx.strokeStyle = material([31, 42, 35], [151, 137, 94], world, .4);
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.08;
   ctx.beginPath(); ctx.moveTo(-43, -37); ctx.lineTo(-43, 0);
   ctx.moveTo(17, -37); ctx.lineTo(17, -.5); ctx.stroke();
 
@@ -444,9 +495,9 @@ function cabin(ctx, { scale, x, y }, world, time) {
   for (let i = 1; i < 9; i++) {
     const t = i / 9;
     const x = -14 + 35 * t, y = -68 + 31 * t;
-    ctx.strokeStyle = 'rgba(2,8,16,.34)';
+    ctx.strokeStyle = 'rgba(2,8,16,.17)';
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 29, y - 11); ctx.stroke();
-    ctx.strokeStyle = `rgba(${reflected},${.055 + amount * .23})`;
+    ctx.strokeStyle = `rgba(${reflected},${.035 + amount * .14})`;
     ctx.beginPath(); ctx.moveTo(x, y + .4); ctx.lineTo(x + 29, y - 10.6); ctx.stroke();
   }
   ctx.restore();
@@ -455,7 +506,7 @@ function cabin(ctx, { scale, x, y }, world, time) {
   ctx.strokeStyle = material([35, 48, 47], [137, 154, 137], world, .4);
   ctx.lineWidth = .8;
   ctx.beginPath(); ctx.moveTo(...house.ridge[0]); ctx.lineTo(...house.ridge[1]); ctx.stroke();
-  drawWetRoof(ctx, house, world, time);
+  drawWetRoof(ctx, house, world);
   // The shaft is cut by the same roof plane; flashing covers its intersection.
   polygon(ctx, house.flashing, material([11, 25, 29], [56, 76, 74], world, .4));
   polygon(ctx, house.chimneySilhouette, material([22, 34, 32], [105, 119, 102], world, .4));
@@ -467,6 +518,7 @@ function cabin(ctx, { scale, x, y }, world, time) {
   const frame = material([24, 35, 31], [96, 85, 57], world, .35);
   polygon(ctx, [[-37, -32], [-11, -32], [-11, -8], [-37, -8]], frame);
   drawCabinWindows(ctx, world, life, frame);
+  drawNest(ctx, world, world.motion);
   ctx.strokeStyle = frame; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(-24, -30); ctx.lineTo(-24, -10);
   ctx.moveTo(-35, -20); ctx.lineTo(-13, -20); ctx.stroke();
@@ -538,6 +590,11 @@ function fire(ctx, x, y, size, time, flicker, world) {
     gradient.addColorStop(0, front ? material([35, 45, 40], [137, 139, 119], world, .4, [113, 96, 70]) : material([28, 41, 37], [115, 125, 104], world, .4, [77, 78, 62]));
     gradient.addColorStop(1, material([16, 29, 27], [65, 80, 66], world, .3, [25, 39, 32]));
     polygon(ctx, [[dx - rx, dy], [dx - rx * .55, dy - ry], [dx + rx * .38, dy - ry * .9], [dx + rx, dy + ry * .1], [dx + rx * .5, dy + ry], [dx - rx * .55, dy + ry * .8]], gradient);
+    if (world.wetness + world.lightning > .02) {
+      const glint = (.08 + .42 * world.skyLight.amount) * world.wetness + .29 * world.lightning;
+      glow(ctx, dx - .09 * rx, dy - .58 * ry, .68 * rx,
+        [[0, `rgba(214,229,225,${glint})`], [1, 'rgba(214,229,225,0)']], .28);
+    }
     if (floats) ctx.restore();
   }
   [[-.76, -.05, .29, .14], [-.35, -.24, .29, .14], [.18, -.26, .27, .13], [.70, -.12, .29, .17], [.92, .17, .25, .15]].forEach(([dx, dy, rx, ry]) => stone(dx, dy, rx, ry, false));
@@ -618,6 +675,9 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   const layout = cabinComposition;
   const flicker = .94 + Math.sin(time * 5.4) * .055 + Math.sin(time * 8.7) * .035;
   const weather = conditions(world);
+  weather.motion = motion;
+  weather.scale = frame.scale;
+  weather.aspect = width / height;
   weather.windScale = frame.scale / width;
   ctx.save();
   ctx.translate(frame.x, frame.y);
@@ -640,7 +700,19 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   for (const tree of terrain.trees) {
     ctx.fillStyle = `rgba(2, 11, 14, ${tree.distant ? .12 : .20})`;
     ctx.beginPath(); ctx.ellipse(tree.x, tree.base + .7, tree.height * .035, tree.height * .009, 0, 0, TAU); ctx.fill();
-    pine(ctx, tree.x, tree.base, tree.height, tree.phase, time, { ...weather, wind: windHere(weather, tree.x) }, tree.distant);
+    pine(ctx, tree.x, tree.base, tree.height, tree.phase, time,
+      { ...weather, wind: windHere(weather, tree.x, tree.distant ? .88 : .92) }, tree.distant);
+  }
+  const clearing = (world.weatherStory?.clearing ?? 0) * (1 - .76 * weather.wind);
+  if (clearing > .02) {
+    const tint = weather.skyTint.map(Math.round).join(',');
+    for (let i = 0; i < 6; ++i) {
+      const phase = time * .047 + i / 6;
+      const q = phase - Math.floor(phase);
+      const opacity = Math.sin(q * Math.PI) * clearing * .25;
+      glow(ctx, -55 + i * 55 + q * weather.wind * 94, 837 - q * (58 + 22 * Math.sin(i)),
+        96 + q * 64, [[0, `rgba(${tint},${opacity})`], [1, `rgba(${tint},0)`]], .22 + .25 * q);
+    }
   }
   cabin(ctx, layout, weather, time);
   if (weather.dream?.kind === 'afternoon') drawAfternoonFlight(ctx, layout, weather.dream);

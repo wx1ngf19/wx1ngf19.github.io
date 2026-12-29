@@ -10,6 +10,68 @@ function random(index, seed) {
   return ((n ^ n >>> 16) >>> 0) / 4294967296;
 }
 
+// The nest is tucked between the side window and the underside of the
+// eave. Each visit starts and ends beyond the clearing, in cabin units.
+export function drawNest(ctx, world, motion) {
+  const { season, seconds, daylight } = world;
+  const spring = smooth(.16, .29, season);
+  const nest = spring * (1 - smooth(.53, .76, season));
+  if (nest < .005) return;
+  ctx.save();
+  ctx.translate(39, -42.5);
+  const alpha = ctx.globalAlpha;
+  ctx.globalAlpha *= nest;
+  ctx.fillStyle = color(blend([11,19,22], [64,55,44], daylight));
+  ctx.beginPath();
+  ctx.moveTo(-4.5, .8);
+  ctx.bezierCurveTo(-4, 5.6, 4.7, 4, 4.6, -1.9);
+  ctx.fill();
+  ctx.fillStyle = color(blend([29,34,34], [155,129,81], daylight));
+  for (let i = 0; i < 8; i++) {
+    const x = (random(i,541) - .5) * 6.3;
+    ctx.beginPath();
+    ctx.ellipse(x, .8 - x * .29 + .66 * Math.sin(i), 1.52, .25, -.36 + .4 * Math.cos(i), 0, TAU);
+    ctx.fill();
+  }
+  const visit = Math.floor(seconds / 53);
+  const t = seconds - visit * 53 - 6 - 19 * random(visit, 121);
+  const active = nest * daylight * (1 - smooth(.005,.09,world.rain)) * (1 - smooth(.65,.9,world.wind));
+  if (motion > .5 && t > 0 && t < 13 && active > .04 && random(visit, 209) > .33) {
+    const away = 1 - smooth(0, 4.7, t) + smooth(8.4, 13, t);
+    const flight = smooth(0, .14, away);
+    const x = 3 + away * 185;
+    const y = -.4 - 65 * away + 11 * Math.sin(away * 5.8) + .31 * Math.sin(t * 4.5);
+    ctx.translate(x,y);
+    ctx.scale(t < 7.9 ? -1 : 1, 1);
+    ctx.globalAlpha = alpha * active * (1 - smooth(.63, 1, away)) * .82;
+    ctx.fillStyle = '#243437';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 2.9, 1.27, -.13, 0, TAU);
+    ctx.moveTo(3.6,-.78);
+    ctx.arc(2.1, -.78, 1.14, 0, TAU);
+    ctx.moveTo(-1, 0);
+    ctx.lineTo(-5,1.6);
+    ctx.lineTo(-4,.2);
+    ctx.fill();
+    if (flight > .01) {
+      const beat = Math.sin(t * 24) * 4.8 * flight;
+      ctx.beginPath();
+      ctx.moveTo(-1, .3);
+      ctx.quadraticCurveTo(-2, beat, -5.6, beat * 1.27);
+      ctx.quadraticCurveTo(.7, beat, 1.2, 0);
+      ctx.fill();
+    }
+    // Bring a wisp of straw on the way in.
+    if (t < 5.6 && season < .36) {
+      ctx.fillStyle = '#b9a06b';
+      ctx.beginPath();
+      ctx.ellipse(4, -.45, 2.3, .24, .71, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 /** A night's habits are selected at noon and remain continuous through midnight. */
 export function cabinLife(world) {
   const seconds = world.seconds ?? 0;

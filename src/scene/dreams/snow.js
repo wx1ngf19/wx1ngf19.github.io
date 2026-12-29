@@ -1,6 +1,6 @@
 import { makeCanvas } from '../canvas.js';
 import { SEA_LEVEL, sampleWind, smooth } from '../../world/time.js?v=reverie-27';
-import { shoreGeometry } from '../geometry/shore.js?v=reverie-8';
+import { shoreGeometry, treeSway } from '../geometry/shore.js?v=reverie-8';
 import { cabinLayout } from '../camp.js?v=reverie-31';
 import { cabinGeometry as house } from '../geometry/cabin.js?v=reverie-8';
 
@@ -180,21 +180,15 @@ function rime(ctx, width, height, world, motion, settled, scale) {
   function fringe(x, y, bx, by, key, bold) {
     const length = Math.hypot(bx - x, by - y);
     const count = Math.max(2, Math.floor(length / (scale * 3.9)));
-    ctx.strokeStyle = '#a0e1ff';
-    ctx.lineWidth = scale * (bold ? 2.5 : 1.4);
-    ctx.globalAlpha = power * (bold ? .26 : .15);
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(bx, by);
-    ctx.stroke();
     for (let i = 0; i <= count; i++) {
       const t = i / count;
       const sx = mix(x, bx, t), sy = mix(y, by, t);
       const twinkle = Math.sin(time * 1.6 + i * 5.2 + key);
       const weight = .5 + .5 * Math.cos(key * 17 + i * 3.8);
-      ctx.globalAlpha = power * (.23 + .73 * weight) * (.76 + twinkle * .23);
+      const patches = .55 + .45 * Math.cos(key * 11 + t * 13);
+      ctx.globalAlpha = power * (.09 + .52 * weight) * (.76 + twinkle * .23) * patches;
       const glint = smooth(.77, 1, twinkle) * smooth(.85, 1, weight);
-      crystal(ctx, sx, sy, scale * (.42 + weight ** 2 * .92), i % 6 ? 1 : 2, glint);
+      crystal(ctx, sx, sy, scale * (.36 + weight ** 2 * (bold ? .79 : .63)), i % 6 ? 1 : 2, glint);
     }
     if (thaw < .06) return;
     const drop = ((time * .36 + key * .31) % 1 + 1) % 1;
@@ -217,9 +211,8 @@ function rime(ctx, width, height, world, motion, settled, scale) {
   for (const tree of shore.trees) {
     if (tree.distant) continue;
     const { x, base, height: h, phase } = tree;
-    const wind = sampleWind(world, x / width);
-    const sway = h * (.01 * Math.cos(world.gust[0]) + .009 * (.62 * Math.sin(time * .67 + phase)
-      + .23 * Math.sin(time * 1.13 + phase * .7))) * wind;
+    const wind = sampleWind(world, x / width, .92);
+    const sway = treeSway(h, phase, time, wind, Math.cos(world.gust[0]));
     for (let j = 0; j < 11; j++) {
       const down = .09 + j * .073;
       const spread = h * (.025 + down * .22);

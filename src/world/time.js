@@ -22,14 +22,15 @@ const mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ease = x => x * x * x * (x * (x * 6 - 15) + 10);
 
-// Screen-space propagation is shared by water, trees, smoke and sound.
+// A front crosses the offshore ridge before the sheltered clearing.
+// Keep the projection and envelope in sync with ocean.js.
 export function sampleWind(world, x, y = 1) {
   const wind = clamp(world.wind ?? .3);
   if (!world.gust) return wind;
   const [direction, , phase, strength] = world.gust;
-  const space = ((x - .5) * Math.cos(direction) + (y - .75) * Math.sin(direction)) * 5;
+  const space = (x - .5) * 2.3 * Math.cos(direction) + (y - .75) * (10 + 2 * Math.sin(direction));
   const front = (.5 + .5 * Math.cos(phase - space)) ** 4;
-  return clamp(wind * .72 + front * strength * .40);
+  return clamp(wind * .66 + front * strength * .62);
 }
 
 function random(index, seed) {
@@ -96,13 +97,15 @@ const dreamClock = createDreamClock(DAY_SECONDS, horizonCrossing, seconds => ({
 
 // Rain leaves a slowly fading memory. Sampling the same preceding interval
 // makes a wet shore survive refreshes, without saving a visitor's local state.
+const winterAt = seconds => smooth(.58, .94, .5 + .5 * Math.cos(seconds * TAU / (27 * DAY_SECONDS)));
 function weatherMemory(seconds, current) {
-  let moisture = 0, weight = 0;
+  let moisture = 0, weight = 0, pack = 0;
   let recent = 0, droplets = 0;
   for (let index = 0; index <= 18; index += 1) {
     const age = index * 40;
     const influence = Math.exp(-age / 220) * (index === 0 || index === 18 ? .5 : 1);
     const rain = index ? weatherAt(seconds - age).rain : current.rain;
+    if (rain > 0) pack += rain * winterAt(seconds - age) * influence;
     moisture += rain * influence;
     weight += influence;
     recent = Math.max(recent, rain * Math.exp(-age / 200));
@@ -113,7 +116,7 @@ function weatherMemory(seconds, current) {
     approaching = Math.max(approaching, (weatherAt(seconds + ahead).rain - current.rain)
       * Math.exp(-ahead / 200));
   }
-  return { wetness: clamp(moisture / weight * 2.8),
+  return { wetness: clamp(moisture / weight * 2.8), pack: clamp(pack / weight * 4),
     arrival: smooth(.006, .10, approaching), peak: smooth(.015, .25, current.rain),
     clearing: smooth(.012, .10, recent - current.rain) * (1 - smooth(.025, .13, current.rain)),
     drip: clamp(droplets * 4) * (1 - smooth(.025, .13, current.rain)) };
@@ -152,15 +155,22 @@ export function sampleWorld(now = Date.now()) {
   // A gap opens ahead of the lifted sky, then closes over the same weather.
   const clearing = dream?.kind === 'rift' ? dream.strength : 0;
   const coverage = weather.coverage * (1 - .74 * clearing);
-  const rain = weather.rain * (1 - clearing);
+  const season = mod(days / 27, 1);
+  const warmth = .5 - .5 * Math.cos(season * TAU);
+  const cold = winterAt(seconds);
+  const frozen = cold * (1 - .65 * smooth(.02, .55, altitude));
+  const precipitation = weather.rain * (1 - clearing);
+  const rain = precipitation * (1 - frozen);
+  const snowfall = precipitation * frozen;
   const memory = weatherMemory(seconds, weather);
+  const snowpack = memory.pack * cold * (1 - .48 * smooth(0, .54, altitude));
   const weatherStory = { arrival: memory.arrival, peak: memory.peak,
-    clearing: memory.clearing, drip: memory.drip };
+    clearing: memory.clearing * (1 - frozen), drip: memory.drip * (1 - frozen) };
   const wake = dream?.kind === 'whale' ? smooth(.79, .88, dream.progress) * (1 - smooth(.88, 1, dream.progress)) : 0;
   const wind = clamp(.13 + weatherSignal(seconds, 52913, 510) * .79
     + memory.arrival * .08 + memory.peak * .08 + wake * .50);
   const gust = [-.35 + weatherSignal(seconds, 44149, 860) * 1.15,
-    .60 + weatherSignal(seconds, 54139, 260) * .40, mod(seconds * .047, TAU),
+    .60 + weatherSignal(seconds, 54139, 260) * .40, mod(seconds * .37 + .83 * Math.sin(seconds * .097), TAU),
     wind * (.35 + weatherSignal(seconds, 64997, 160) * .65)];
   const cooling = 1 - smooth(.00, .50, altitude);
   const fog = clamp(smooth(.58, .94, humidity) * (1 - wind * .75) * (.16 + cooling * .78));
@@ -175,10 +185,7 @@ export function sampleWorld(now = Date.now()) {
   // fictional coast's response, not a tide prediction for a real location.
   const tide = clamp(.5 + .32 * Math.cos((days * TAU - lunarAngle) * 2 - .8)
     + .14 * Math.cos(days * TAU * 2 - .3) + .025 * Math.sin(days * TAU + .4));
-  const wetness = memory.wetness;
-  const season = mod(days / 27, 1);
-  const warmth = .5 - .5 * Math.cos(season * TAU);
-  const cold = smooth(.58, .94, 1 - warmth);
+  const wetness = memory.wetness * (1 - .88 * frozen);
   const dew = smooth(.57, .91, humidity) * cooling * (1 - rain * .85)
     * (1 - wind * .72) * (.35 + (1 - solarDaylight) * .65);
   const frost = cold * smooth(.52, .88, humidity) * (1 - rain) * (1 - smooth(-.04, .56, altitude));
@@ -226,7 +233,7 @@ export function sampleWorld(now = Date.now()) {
   const skyTint = [clamp(mix(.065, .65, daylight) + twilight * .12 + moonlight * .035), clamp(mix(.10, .75, daylight) + twilight * .035 + moonlight * .055), mix(.15, .78, daylight) + moonlight * .075];
   const world = {
     seconds, phase, dream, upcoming, memory: traces, starBearing, altitude, daylight, solarDaylight, night, twilight, coverage, humidity, wind, fog, houseLight,
-    moonlight, tide, wetness, season, warmth, cold, dew, frost, gust, climate, eclipse, weatherStory, solarView,
+    moonlight, tide, wetness, season, warmth, cold, snowfall, snowpack, dew, frost, gust, climate, eclipse, weatherStory, solarView,
     eclipseLight: eclipse.light,
     starLight: Math.max(night, eclipse.totality * .5),
     events: [sunsetFlash(days, altitude, coverage, fog), 1 - eclipse.light, eclipse.totality, warmth],
@@ -266,7 +273,7 @@ function noise(x, y) {
   const i = ((ix * 37 + iy * 57) & 255) * 4;
   return mix(mix(corners[i], corners[i + 1], fx), mix(corners[i + 2], corners[i + 3], fx), fy);
 }
-function fbm(x, y) {
+export function fbm(x, y) {
   let value = 0, amplitude = .5;
   for (let index = 0; index < 4; index += 1) {
     value += noise(x, y) * amplitude;
@@ -281,7 +288,7 @@ export function cloudAt(x, uvY, aspect, world) {
   const h = Math.max(0, (uvY - SEA_LEVEL) / (1 - SEA_LEVEL));
   const cx = (x - .5) * aspect / (h * .6 + .18) * 1.4 * world.cloudForm[0] + world.cloudOffset[0];
   const cy = 1 / (h * .7 + .12) * 1.4 * world.cloudForm[1] + world.cloudOffset[1];
-  const density = fbm(cx, cy) + noise(cx * 3, cy * 3) * .1;
+  const density = fbm(cx, cy) + (world.detail < .45 ? .5 : noise(cx * 3, cy * 3)) * .1;
   const threshold = .76 - world.coverage * .50;
   return smooth(threshold, threshold + world.cloudForm[2], density) * smooth(0, .055, h);
 }

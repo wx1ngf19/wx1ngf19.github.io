@@ -24,7 +24,9 @@ export function islandGrowth(world) {
   const bloom = leaves * Math.max(returning, spring * (.65 + wave * .35),
     smooth(.58, .98, wave) * warmth * (.32 + wetness * .46));
   const frost = Math.max(memory.frost, world.frost, world.cold * (.17 + .47 * wetness));
-  return { bloom, copper, bare, frost, wave, returning, spring };
+  const fruit = smooth(.37, .54, season) * (1 - smooth(.62, .78, season))
+    * leaves * (1 - bloom) * (1 - returning);
+  return { bloom, copper, bare, frost, wave, returning, spring, fruit };
 }
 
 // The two deep currents drift against the 27-day seasons. Low pressure is

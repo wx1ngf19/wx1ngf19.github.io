@@ -67,6 +67,7 @@ export function createAnomalies(pauseOrb) {
         world.starLight *= 1 - event.light;
         world.houseLight *= 1 - event.size;
         world.wetness *= 1 - event.heat;
+        world.snowpack *= 1 - event.heat;
         world.daylight += (1 - world.daylight) * event.size;
       } else if (kind === 'anchor') {
         const size = Math.min(1, .48 + .47 * aspect);
