@@ -1,4 +1,4 @@
-import{A as r,C as s,G as l,I as i,K as c,r as t,t as a}from"./chunk-SHNI7CX6.js";import"./chunk-2QWZS6AY.js";import"./chunk-SKOU2VW4.js";import{e}from"./chunk-VCBIMJUV.js";var n=`
+import{A as r,C as s,G as l,I as i,K as n,r as t,t as a}from"./chunk-H7Z2EZ4H.js";import"./chunk-ZP5K67OM.js";import"./chunk-VMBYTZTQ.js";import{e}from"./chunk-HKUXMA7O.js";var c=`
 // Inverse stereographic panorama, paired with projectSun. Its rational form
 // needs no per-pixel trigonometry. Coordinates are right/up/forward here.
 vec3 viewRay(vec2 p) {
@@ -528,6 +528,22 @@ vec3 ocean(vec2 p, float aspect, float depth) {
       max(uWorld.z, uRings.x));
     color = mix(color, reflected, clamp(reflectionAmount, 0.055, 0.84));
     color += (reflected - color) * (crest + fine) * 0.15;
+#ifdef EFFECT_coast
+    if (uDawn.x > .001) {
+      // High facets catch tomorrow first. The troughs keep the night.
+      float lipLight = clamp(.80 * crest + .37 * fine + .54 * lift, 0., 1.);
+      float spread = smoothstep(.0, 1., uDawn.x * 1.43 + .53 * lipLight - .39);
+      vec3 dawn = texture2D(uDawnSky, reflectedUV).rgb;
+      float distanceX = p.x - uDawn.y + (broad - .5) * depth * .8;
+      float path = exp(-square(distanceX / (.048 + .85 * depth)));
+      float sheen = exp(-square(distanceX / (.38 + .83 * depth)));
+      float light = (.15 + .54 * lipLight + .29 * fleck) * (.28 + .72 * sheen);
+      dawn *= vec3(1.32, 1.11, 1.08) * (.73 + .41 * grazing + .46 * lipLight);
+      dawn += vec3(1., .51, .18) * light * (.25 + path * uDawn.z);
+      color = mix(color, dawn, spread * (.63 + .17 * grazing + .19 * lipLight));
+      color += vec3(.32,.13,.038) * lipLight * uDawn.x * (sheen + .18);
+    }
+#endif
   }
 
   // The shaded face, translucent upper edge and whitecap are separate.
@@ -604,6 +620,10 @@ vec3 ocean(vec2 p, float aspect, float depth) {
   float rainDistance = (p.x / aspect + 0.5 - uClimate.y) / max(0.05, uClimate.z);
   float remoteRain = exp(-square(rainDistance)) * uClimate.x;
   float mist = 1.0 - exp(-(uWeather.y * 4.0 + uClimate.w * 1.3 + remoteRain * 0.65) * exp(-depth * 11.0));
+#ifdef EFFECT_coast
+  // The light rises from below the mist, nearer than the far shore.
+  mist *= 1. - .62 * uDawn.x;
+#endif
   color = mix(color, mix(vec3(0.07, 0.10, 0.13), vec3(0.60, 0.70, 0.72), day), mist);
   color += mix(vec3(0.040, 0.072, 0.092), vec3(0.15, 0.26, 0.29), day) * exp(-depth * 90.0) * 0.70;
 #ifdef EFFECT_transit
@@ -780,9 +800,9 @@ vec3 crossingSea(vec3 scene, vec2 p, float aspect) {
   return mix(scene, road, uFable.z);
 }
 #endif
-`;function V(o,d="",h=!1){return`
+`;function V(o,h="",d=!1){return`
 #define EFFECT_${o}
-${h?"#define LATTICE":""}
+${d?"#define LATTICE":""}
 precision highp float;
 varying vec2 vUv;
 uniform vec2 uResolution, uPointer, uDrift, uCloudOffset, uGalaxy;
@@ -794,6 +814,10 @@ uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
+#ifdef EFFECT_coast
+uniform sampler2D uDawnSky;
+uniform vec3 uDawn;
+#endif
 uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
 uniform vec4 uRainFront;
 uniform vec4 uSolarView, uSea;
@@ -920,13 +944,13 @@ vec3 galacticSky(vec2 p, float aspect) {
   return color * 1.45 + distantGalaxy(p, aspect);
 }
 ${a}
-${n}
+${c}
 ${r}
 ${s}
 ${u}
 ${t}
 ${l}
-${c}
+${n}
 #if defined(EFFECT_transit) || defined(EFFECT_pelagos)
 float plate(vec2 p) {
   vec2 cell = floor(p);
@@ -937,7 +961,7 @@ float plate(vec2 p) {
   return (0.25 + value * 0.75 + 0.38 * bevel) * (1.0 - smoothstep(0.466, 0.493, edge));
 }
 #endif
-${d}
+${h}
 vec3 sunlight() {
   // Longer optical path at low solar altitude removes more short wavelengths.
   float mass = 1.0 / max(0.09, sin(max(uSun.z, 0.0)) + 0.08);

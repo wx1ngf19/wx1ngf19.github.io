@@ -114,7 +114,7 @@ function drawShip(ctx, width, height, world, motion = 1) {
   const fog = world.fog ?? 0, rain = world.rain ?? 0;
   const distance = 1 - visit.approach;
   const air = Math.exp(-fog * (2.1 + distance * 5.0)) * (1 - rain * .87);
-  const fade = visit.fade * air;
+  const fade = visit.fade * air * (1 - smooth(.05, .48, world.tale?.ebb ?? 0));
   if (fade < .004) return;
   const x = visit.x * width;
   const level = height * (1 - SEA_LEVEL + visit.depth);

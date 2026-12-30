@@ -1,4 +1,4 @@
-import{e as h}from"./chunk-VCBIMJUV.js";var g=`
+import{e as h}from"./chunk-HKUXMA7O.js";var g=`
 // A small school moves in the local coordinates of the water. Clip it to
 // the optical thickness so that a gap in the wave never reveals a fish.
 float sweptShoal(vec2 p, float t, float density) {

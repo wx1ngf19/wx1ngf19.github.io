@@ -690,10 +690,11 @@ export function drawCamp(context, { width, height, time = 0, world = {}, motion 
   ctx.restore();
 
   ctx.save();
-  ctx.globalAlpha *= 1 - (world.anomaly?.ebb ?? world.anomaly?.tide ?? 0);
+  ctx.globalAlpha *= 1 - (world.anomaly?.ebb ?? world.anomaly?.tide ?? world.tale?.ebb ?? 0);
   if (ctx.globalAlpha > .001) drawTidalSecrets(ctx, terrain, weather, { width, height, frame, coast, motion });
   ctx.restore();
   shore(ctx, terrain, x, y, size, flicker, weather, time);
+  world.tale?.ground?.(ctx, terrain, layout, world);
   drawStrand(ctx, terrain, world, motion);
   // Celestial positions remain relative to the actual visible sky after fitting.
   drawGroundShadows(ctx, terrain, layout, groundLights({ ...world, fire: weather.fire }, terrain.fire, flicker), time, weather, width / frame.scale);

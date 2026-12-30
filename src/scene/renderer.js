@@ -30,6 +30,7 @@ import { drawInside, drawLantern, projections } from './dreams/inside.js?v=rever
 import { coastTransform, drawFarShore, drawDeparture } from './dreams/departure.js?v=reverie-9';
 import { createAnomalies, stellarMask } from './dreams/anomalies.js?v=reverie-4';
 import { wakeState, drawBlackout, cellTransmission, drawBubbles } from './dreams/aftermath.js?v=reverie-2';
+import { createTales } from './dreams/tales.js';
 import { createRecursion } from './dreams/windows.js';
 
 function createPass(gl, program, effect, quality, viewport) {
@@ -68,7 +69,43 @@ function createPass(gl, program, effect, quality, viewport) {
   let mirrorWidth = 1, mirrorHeight = 1, mirrorReady = false;
   let shareSky = false;
   let lastReflection = -100, lastWorldReflection = -100, reflectedFlash = 0;
-  let bellLens;
+  let bellLens, forecast;
+
+  // Both sides of the water use this projection, even when the sea is
+  // reflecting a different instant from the sky above it.
+  function setSky(world, sun, aspect, motion) {
+    gl.uniform3f(uniforms.uLunarLight, ...world.lunarLight);
+    gl.uniform3f(uniforms.uSun, ...sun);
+    gl.uniform4f(uniforms.uMoon, ...world.moon);
+    gl.uniform4f(uniforms.uEclipse, ...projectEclipse(world, aspect));
+    gl.uniform4f(uniforms.uSolarView, ...world.solarView);
+    const story = world.weatherStory;
+    gl.uniform4f(uniforms.uStory, story.arrival, story.peak, story.clearing, story.drip);
+    gl.uniform4f(uniforms.uRainFront, ...rainFront(world));
+    gl.uniform4f(uniforms.uRings, ...world.rings.uniform);
+    gl.uniform4f(uniforms.uComet, ...world.comet.uniform);
+    gl.uniform4f(uniforms.uRainbow, ...world.rainbowOptics);
+    gl.uniform4f(uniforms.uWind, ...world.gust);
+    gl.uniform4f(uniforms.uClimate, ...world.climate);
+    gl.uniform4f(uniforms.uEvents, ...world.events);
+    gl.uniform4f(uniforms.uSeason, world.warmth, world.cold, world.dew, world.frost);
+    gl.uniform1f(uniforms.uMoonlight, world.moonlight);
+    gl.uniform4f(uniforms.uWorld, world.daylight, world.night, world.twilight, world.fire);
+    gl.uniform4f(uniforms.uWeather, world.coverage, world.fog, world.wind, world.humidity);
+    gl.uniform2f(uniforms.uCloudOffset, ...world.cloudOffset);
+    gl.uniform4f(uniforms.uCloudForm, ...world.cloudForm);
+    gl.uniform2f(uniforms.uGalaxy, world.galaxyAngle * motion + (motion > .5 ? world.starBearing : 0), world.galaxySpin);
+    gl.uniform4f(uniforms.uCosmos, ...world.cosmos);
+    const celestial = world.celestial || DEFAULT_NIGHT;
+    gl.uniform4f(uniforms.uBand, ...celestial.band);
+    gl.uniform4f(uniforms.uBandDetail, ...celestial.bandDetail);
+    gl.uniform4f(uniforms.uGalaxyShape, ...celestial.galaxyShape);
+    gl.uniform4f(uniforms.uGalaxyPose, ...celestial.galaxyPose);
+    gl.uniform4f(uniforms.uPhenomena, world.aurora, world.nightCloud, world.seaGlow, world.rainbow);
+    gl.uniform4f(uniforms.uSkyFlow, world.rain, world.lightning * motion, ...world.skyFlow);
+    gl.uniform4f(uniforms.uWonder, ...(world.wonder || [0, 0, 0, 0]));
+    gl.uniform4f(uniforms.uWonderPose, ...(world.wonderPose || [0, 0, 0, 0]));
+  }
 
   return {
     effect,
@@ -102,7 +139,7 @@ function createPass(gl, program, effect, quality, viewport) {
       const otherSky = dream?.kind === 'mirror' ? dream.strength : 0;
       const veil = dream?.kind === 'migration' ? dream.strength * motion
         : dream?.kind === 'embers' ? dream.strength * .86 : snowVeil(dream);
-      gl.uniform4f(dreamUniform, ocean, otherSky, veil, dream?.age ?? 0);
+      gl.uniform4f(dreamUniform, ocean, otherSky, Math.max(veil, world.tale?.veil ?? 0), dream?.age ?? 0);
       gl.uniform4f(fableUniform, scene.rift, scene.fold, scene.crossing, scene.roll);
       gl.uniform1f(storySeed, dream?.seed ?? 0);
       gl.uniform4f(uniforms.uAfter, ...wakeState(world));
@@ -124,13 +161,11 @@ function createPass(gl, program, effect, quality, viewport) {
       gl.uniform3fv(uniforms.uRipple, ripple);
       const aspect = viewportWidth / viewportHeight;
       world.lunarLight = lunarLight(world, aspect);
-      gl.uniform3f(uniforms.uLunarLight, ...world.lunarLight);
       const sun = projectSun(world, aspect);
       if (event?.kind === 'perihelion') {
         sun[0] = event.position;
         sun[1] = event.pose[1];
       }
-      gl.uniform3f(uniforms.uSun, ...sun);
       // Sample the apparent disc once per frame. A bright bank can still
       // reflect in the waves when a hidden sun no longer makes glints.
       echoes.update(world, aspect);
@@ -154,35 +189,6 @@ function createPass(gl, program, effect, quality, viewport) {
       }
       if (event?.kind === 'lastlight') world.moonThrough *= 1 - event.front * (1 - event.returnLight);
       gl.uniform2f(waterSources, world.sunThrough, world.moonThrough);
-      gl.uniform4f(uniforms.uMoon, ...world.moon);
-      gl.uniform4f(uniforms.uEclipse, ...projectEclipse(world, viewportWidth / viewportHeight));
-      gl.uniform4f(uniforms.uSolarView, ...world.solarView);
-      const story = world.weatherStory;
-      gl.uniform4f(uniforms.uStory, story.arrival, story.peak, story.clearing, story.drip);
-      gl.uniform4f(uniforms.uRainFront, ...rainFront(world));
-      gl.uniform4f(uniforms.uRings, ...world.rings.uniform);
-      gl.uniform4f(uniforms.uComet, ...world.comet.uniform);
-      gl.uniform4f(uniforms.uRainbow, ...world.rainbowOptics);
-      gl.uniform4f(uniforms.uWind, ...world.gust);
-      gl.uniform4f(uniforms.uClimate, ...world.climate);
-      gl.uniform4f(uniforms.uEvents, ...world.events);
-      gl.uniform4f(uniforms.uSeason, world.warmth, world.cold, world.dew, world.frost);
-      gl.uniform1f(uniforms.uMoonlight, world.moonlight);
-      gl.uniform4f(uniforms.uWorld, world.daylight, world.night, world.twilight, world.fire);
-      gl.uniform4f(uniforms.uWeather, world.coverage, world.fog, world.wind, world.humidity);
-      gl.uniform2f(uniforms.uCloudOffset, ...world.cloudOffset);
-      gl.uniform4f(uniforms.uCloudForm, ...world.cloudForm);
-      gl.uniform2f(uniforms.uGalaxy, world.galaxyAngle * motion + (motion > .5 ? world.starBearing : 0), world.galaxySpin);
-      gl.uniform4f(uniforms.uCosmos, ...world.cosmos);
-      const celestial = world.celestial || DEFAULT_NIGHT;
-      gl.uniform4f(uniforms.uBand, ...celestial.band);
-      gl.uniform4f(uniforms.uBandDetail, ...celestial.bandDetail);
-      gl.uniform4f(uniforms.uGalaxyShape, ...celestial.galaxyShape);
-      gl.uniform4f(uniforms.uGalaxyPose, ...celestial.galaxyPose);
-      gl.uniform4f(uniforms.uPhenomena, world.aurora, world.nightCloud, world.seaGlow, world.rainbow);
-      gl.uniform4f(uniforms.uSkyFlow, world.rain, world.lightning * motion, ...world.skyFlow);
-      gl.uniform4f(uniforms.uWonder, ...(world.wonder || [0, 0, 0, 0]));
-      gl.uniform4f(uniforms.uWonderPose, ...(world.wonderPose || [0, 0, 0, 0]));
       gl.uniform4f(uniforms.uWaves, ...world.waves);
       gl.uniform4f(sea, ...seaForcing(world));
       gl.uniform1f(uniforms.uMotion, motion);
@@ -191,6 +197,14 @@ function createPass(gl, program, effect, quality, viewport) {
       const relight = Math.abs(flash - reflectedFlash) > .065 || (flash < .005 && reflectedFlash > .005);
       const refresh = scene.fold < .48 && (relight || time - lastReflection >= quality.settings.reflection
         || Math.abs(world.seconds - lastWorldReflection) > 1);
+      if (world.tale?.future) {
+        forecast ??= world.tale.createForecast(gl, program);
+        forecast.draw(world, aspect, motion, refresh, setSky, uniforms);
+      } else if (forecast) {
+        forecast.destroy();
+        forecast = undefined;
+      }
+      setSky(world, sun, aspect, motion);
       const split = refresh && shareSky;
       if (refresh) {
         // Include one overlapping row to cover subpixel rounding. When
@@ -243,6 +257,7 @@ function createPass(gl, program, effect, quality, viewport) {
     },
     destroy() {
       bellLens?.destroy();
+      forecast?.destroy();
       echoes.destroy();
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
@@ -350,6 +365,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
   let request = 0;
   let motionAmount = options.motion;
   let frozenFrame = null;
+  const readTale = createTales();
   let world = sampleWorld();
   let company = 0;
   let sharedUntil = 0;
@@ -428,6 +444,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
     const starVisibility = (world.starLight ?? world.night) * (1 - retreat)
       * (1 - smooth(.65, .90, world.coverage)) * (1 - smooth(.42, .68, world.fog));
     const nearPointer = motionAmount > .5 && Math.abs(target.x) + Math.abs(target.y) > .005;
+    const bandLight = 1 - (world.tale?.veil ?? 0);
     const ordinaryContrast = (1 - world.moonlight * .82) ** 1.2;
     if (starVisibility > .001) for (const star of stars) {
       if (world.night < .01 && !star.prominent) continue;
@@ -455,6 +472,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
       const cloud = cloudAt(x / width, 1 - y / height, width / height, world);
       const lunarContrast = star.prominent ? 1 - world.moonlight * .22 : ordinaryContrast;
       const alpha = Math.min(1, (star.prominent ? .85 : star.alpha * 1.12) * twinkle + proximity * .35)
+        * (star.band ? bandLight : 1)
         * edgeFade * starVisibility * lunarContrast * (1 - cloud) ** 2 * (1 - world.fog * .5)
         * lensedStar[2] * ringTransmission(x, y, width, height, world.rings)
         * cellTransmission(world.scar, x, y, width, height)
@@ -543,6 +561,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
     drawBubbles(context, width, height, world, motionAmount);
     recursion(context, width, height, world, motionAmount);
     drawShoal(context, width, height, world, motionAmount);
+    world.tale?.water?.(context);
     const coast = coastTransform(width, height, world, motionAmount);
     const land = 1 - smooth(.07, .43, scene.fold);
     context.save();
@@ -575,6 +594,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
       drawCamp(context, { width, height, time: world.seconds * Math.max(.25, motionAmount),
         world, motion: motionAmount, coast });
       drawGrove(context, width, height, world, motionAmount);
+      world.tale?.air?.(context);
       if (event?.kind === 'perihelion') {
         context.save();
         context.globalCompositeOperation = 'source-atop';
@@ -638,6 +658,7 @@ export function createUniverse(surface, starCanvas, options, publish) {
       if (!renderer) anomalies.clear();
     }
     world.detail = quality.settings.detail;
+    world.tale = readTale(world, width, height, motionAmount);
     if (renderer) anomalies.prepare(world, width, height, motionAmount, renderer.effect);
     const hold = world.anomaly?.hold ?? 0;
     // Leave the composited frame on screen throughout the fourth toll.

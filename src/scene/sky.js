@@ -28,6 +28,10 @@ uniform vec4 uBand, uBandDetail, uGalaxyShape, uGalaxyPose;
 uniform vec4 uWonder, uWonderPose;
 uniform float uMoonlight, uPass, uReflectionReady, uReflectionTexelY;
 uniform sampler2D uSkyReflection;
+#ifdef EFFECT_coast
+uniform sampler2D uDawnSky;
+uniform vec3 uDawn;
+#endif
 uniform vec4 uWind, uClimate, uEclipse, uEvents, uSeason, uStory, uRainbow;
 uniform vec4 uRainFront;
 uniform vec4 uSolarView, uSea;

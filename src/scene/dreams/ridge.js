@@ -16,7 +16,7 @@ const ridge = [[-182, 3], [-161, -5], [-153, -13], [-132, -16], [-117, -25], [-1
   [133, -8], [148, -6], [160, 1]];
 
 // The animal keeps its heading on its way home, circling the world offscreen.
-function pose(w, h, world, motion, lag = 0) {
+export function ridgePose(w, h, world, motion, lag = 0) {
   const { dream, seconds } = world;
   const going = dream?.kind === 'depart', coming = dream?.kind === 'return';
   const p = (dream?.progress || 0) - lag / (dream?.duration || 72);
@@ -34,7 +34,7 @@ function pose(w, h, world, motion, lag = 0) {
 }
 
 export function seedOrigin(w, h, world, motion) {
-  const base = pose(w, h, world, motion);
+  const base = ridgePose(w, h, world, motion);
   const [x, y] = blossomTip(world, motion, base.position);
   return [base.x + x * base.scale, base.y + (y - base.lift) * base.scale];
 }
@@ -65,7 +65,7 @@ export function flank(x, coast) {
 // Its shadow falls across the specular path on the viewer's side of the sea.
 export function waterLight(width, height, world, motion, source, radius) {
   if (!world.memory.ridge || source[1] > SEA_LEVEL + .21) return 1;
-  const island = pose(width, height, world, motion);
+  const island = ridgePose(width, height, world, motion);
   const x = (source[0] * width - island.x) / island.scale;
   const y = ((1 - source[1]) * height - island.y) / island.scale + island.lift;
   const r = radius * height / island.scale;
@@ -99,6 +99,11 @@ function palette(world) {
   const sky = world.skyTint;
   const light = world.moonlight;
   const growthState = islandGrowth(world);
+  const burst = world.tale?.bloom ?? 0;
+  if (burst) {
+    growthState.bloom = mix(growthState.bloom, 1, burst);
+    for (const key of ['bare', 'frost', 'copper', 'fruit']) growthState[key] *= 1 - burst;
+  }
   const { copper, spring, wave, bare, returning } = growthState;
   const dry = copper * (1 - .26 * world.wetness);
   const autumn = dry * (1 - returning);
@@ -123,7 +128,7 @@ function palette(world) {
     underleaf: tint(42 + 67 * autumn, 86 - 27 * autumn, 68 - 28 * autumn),
     leaf: tint(75 + 112 * autumn + 38 * spring, 128 - 66 * autumn + 20 * spring, 87 - 39 * autumn + 18 * bare),
     silver: tint(138 + 107 * autumn, 177 - (23 + 41 * copper) * autumn, 110 + 45 * bare - 59 * autumn, .15),
-    pale: tint(211 + 23 * flush, 211 - 61 * flush, 189 - 45 * flush, .6),
+    pale: tint(211 + 23 * flush, mix(211 - 61 * flush, 233, burst), mix(189 - 45 * flush, 232, burst), .6),
     sunlit: tint(254, 246 - 39 * flush, 220 - 25 * flush, 1),
     heath: tint(88 + 90 * dry + 13 * spring, 118 - 36 * dry, 91 - 38 * dry),
     tips: tint(149 + 78 * dry + 36 * spring, 169 - 41 * dry + 17 * spring, 115 - 49 * dry + 46 * spring),
@@ -460,13 +465,15 @@ function paintIsland(base, world, motion) {
   const flow = smooth(.07, .52, world.wetness + 1.7 * (world.coast?.rain ?? 0)) * (1 - world.cold) * (1 - base.awake);
   const stamp = asleep && !bloom && flow < .01 ? Math.floor(world.seconds * 6) * 4 : Math.floor(world.seconds * 24);
   plate ??= layer(width, height);
-  if (plate.stamp === stamp && plate.asleep === asleep && plate.motion === motion) return plate.canvas;
+  const blooming = !!world.tale?.bloom;
+  if (plate.blooming === blooming && plate.stamp === stamp && plate.asleep === asleep && plate.motion === motion) return plate.canvas;
   const { canvas, ctx } = plate;
   // A pine tip moves a fraction of a pixel while the blossoms flutter.
   // Keep the cliffs and their slower forest on a smaller reusable layer.
   hillside ??= layer(360, 110);
   const slow = Math.floor(world.seconds * 6);
-  if (hillside.stamp !== slow || hillside.motion !== motion) {
+  if (hillside.stamp !== slow || hillside.motion !== motion || plate.blooming !== blooming) {
+    plate.blooming = blooming;
     const paint = hillside.ctx;
     hillside.colors = palette(world);
     paint.setTransform(detail, 0, 0, detail, 190 * detail, 100 * detail);
@@ -536,7 +543,7 @@ function wake(ctx, w, h, world, motion) {
   for (let i = head; i >= 0 && i * beat > dream.age - life; i--) {
     const age = dream.age - i * beat;
     const t = age / life;
-    const past = pose(w, h, world, motion, age);
+    const past = ridgePose(w, h, world, motion, age);
     if (!past.awake) continue;
     const u = past.scale;
     const tail = past.x - (175 + 32 * past.stroke) * u;
@@ -690,7 +697,7 @@ function driftingLeaf(ctx, base, w, h, world, motion) {
 
 export function drawRidge(ctx, w, h, world, motion = 1) {
   if (!world.memory) return;
-  const base = pose(w, h, world, motion);
+  const base = ridgePose(w, h, world, motion);
   const { x, y, lift, scale, awake, going, coming } = base;
   if (going || coming) wake(ctx, w, h, world, motion);
   if ((!going && !coming && !world.memory.ridge) || x - 272 * scale > w || x + 241 * scale < 0) return;
@@ -699,7 +706,12 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  reflect(ctx, canvas, base, shore, w, h, world, motion);
+  const ebb = world.tale?.ebb ?? 0, opacity = ctx.globalAlpha;
+  if (ebb < 1) {
+    ctx.globalAlpha = opacity * (1 - ebb);
+    reflect(ctx, canvas, base, shore, w, h, world, motion);
+    ctx.globalAlpha = opacity;
+  }
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(left, top - lift);
@@ -715,7 +727,12 @@ export function drawRidge(ctx, w, h, world, motion = 1) {
     falls(ctx, base, world.seconds, world.daylight + .18);
   }
   ctx.restore();
-  surf(ctx, shore, base, world, motion);
+  if (world.tale?.ascent) world.tale.ascent(ctx, base);
+  if (ebb < 1) {
+    ctx.globalAlpha = opacity * (1 - ebb);
+    surf(ctx, shore, base, world, motion);
+    ctx.globalAlpha = opacity;
+  }
   if (world.memory.bloom) driftingLeaf(ctx, base, w, h, world, motion);
   const vapor = (world.weatherStory.clearing * .62 + world.climate[3] + world.fog * .42)
     * (1 - awake) * (1 - world.wind * .55);

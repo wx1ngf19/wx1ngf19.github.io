@@ -75,6 +75,40 @@ function aftermath(event, seconds, dayLength) {
 export function createDreamClock(dayLength, crossing, forecast) {
   let cycle, calendar, migrations, traces, previous;
 
+  // One chapter in three for each tale. Search the actual gaps between
+  // scenes: spring lasts from one morning through the following midnight.
+  function seaTale(first) {
+    const group = Math.floor(cycle / 3);
+    const step = sample(group, 10531) < .5 ? 1 : 2;
+    const kind = ['valley', 'spring', 'tomorrow'][((cycle - group * 3) * step) % 3];
+    let best, score = -Infinity;
+    for (let i = first + 8; i <= first + 25; i++) {
+      const dawn = crossing(i, 1);
+      const dusk = crossing(i + 1, -1);
+      const start = kind === 'tomorrow' ? i * dayLength - 42 : dawn - 6;
+      const end = kind === 'spring' ? (i + 1) * dayLength + 50
+        : dawn + (kind === 'valley' ? 74 : 21);
+      const conflicts = [calendar.get(i), calendar.get(i + 1)].filter(e =>
+        e && e.start < end + 5 && e.start + e.duration > start - 5);
+      // If there is no long enough opening, cede one ordinary recurrence.
+      // Never move migrations, the island's journey or an encounter.
+      if (conflicts.length > 1 || conflicts.some(e => !recurring.includes(e.kind) || e.kind === 'migration')) continue;
+      const air = forecast(dawn + 6);
+      const late = forecast(end - 45);
+      const seed = sample(i, 85377);
+      const fit = seed * .43 - air.rain - air.coverage - .35 * air.wind - air.eclipse
+        - late.coverage - late.rain - 4 * conflicts.length;
+      if (fit > score) {
+        best = { kind, seed, start, dawn, dusk, end, replaced: conflicts[0]?.night };
+        score = fit;
+      }
+    }
+    if (!best) return;
+    const { replaced, ...tale } = best;
+    if (replaced != null) calendar.delete(replaced);
+    return tale;
+  }
+
   function reserve(kind, first, last) {
     let best, score = -Infinity;
     for (let night = first; night <= last; night++) {
@@ -140,17 +174,30 @@ export function createDreamClock(dayLength, crossing, forecast) {
     // each 33-day cycle, with no new slots as the catalogue grows.
     const kind = encounterAt(cycle);
     const event = reserve(kind, first + SPAN, first + (kind === 'gravity' || kind === 'abyss' ? 21 : 32));
-    traces = { away, home, snow, voyage, event, thaw: crossing(snow.night, 1),
+    traces = { away, home, snow, voyage, event, tale: seaTale(first), thaw: crossing(snow.night, 1),
       sprouting: crossing(shade.night + 2, 1), autumn: (first + 27) * dayLength };
   }
 
+  function recallTale(tale, seconds) {
+    if (!tale || seconds < tale.start - 12) return null;
+    const valley = tale.kind === 'valley';
+    const age = seconds - tale.end;
+    const lifetime = (valley ? 3 : 1) * dayLength;
+    if (age >= lifetime) return null;
+    // Shore, ruins, small craft and the sound of surf share a water level.
+    const ebb = valley ? ease((seconds - tale.start) / 30) * ease(-age / 29) : 0;
+    const fade = ease((age + 16) / 16) * (1 - ease(age / lifetime));
+    return { ...tale, ebb, fade };
+  }
+
   function remember(seconds) {
-    const { away, home, snow, voyage, thaw, sprouting, autumn } = traces;
+    const { away, home, snow, voyage, thaw, sprouting, autumn, tale } = traces;
     const event = seconds < traces.event.start ? previous : traces.event;
     const phase = event => (seconds - event.start) / event.duration;
     const growth = ease((seconds - sprouting) / (dayLength * 2));
     const leaves = 1 - ease((seconds - autumn) / (dayLength * 3));
     return {
+      tale: recallTale(tale, seconds),
       wake: aftermath(event, seconds, dayLength),
       // One permanent notch in the moving star field, never a growing
       // list of holes. Its first appearance follows the first collection.

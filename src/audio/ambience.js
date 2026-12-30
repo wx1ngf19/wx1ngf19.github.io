@@ -253,11 +253,13 @@ export function createAmbience(button) {
       const wave = sampleSea(world, rock.x * frame.scale, water, width, height);
       rocks = Math.max(rocks, rock.exposure * (.79 * wave.crest + .33 * wave.surge));
     }
+    const ebb = world.memory.tale?.ebb ?? 0;
+    const refill = ebb && seconds > world.memory.tale.end - 29 ? 4 * ebb * (1 - ebb) : 0;
     const wash = offshore * (.38 + .62 * sea.surge) + wake * .83 + rocks * (1 - offshore) * (1 - fold) * .81;
     const surf = .048 + .042 * world.coast.swell + sea.energy * .037 + (.5 + .5 * sea.height) * (.018 + tide * .011);
-    target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow), .55);
-    target(layers.sea.frequency, 680 - 280 * world.coast.swell + sea.energy * 460 + sea.crest * 245 + offshore * 320 - fold * 340, .35);
-    target(layers.wash.gain, wash * .045, .18);
+    target(layers.sea.gain, surf * (1 + .24 * offshore + .21 * wake - .48 * snow - .68 * ebb), .55);
+    target(layers.sea.frequency, 680 - 280 * world.coast.swell + sea.energy * 460 + sea.crest * 245 + offshore * 320 - fold * 340 - ebb * 230, .35);
+    target(layers.wash.gain, wash * .045 * (1 - ebb) + refill * .026, .18);
     target(layers.wash.frequency, 1500 + 1300 * wash, .2);
     if (layers.sea.pan) {
       target(layers.fire.pan, (clearingX - .5) * 1.3);
